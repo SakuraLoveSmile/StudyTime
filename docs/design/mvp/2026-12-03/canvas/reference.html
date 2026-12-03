@@ -135,6 +135,7 @@ body.still *{animation:none!important;transition:none!important}
 .n-log-sum{color:var(--sx-log-dim);white-space:normal}
 .n-log-ph{color:var(--sx-log-dim);white-space:normal}
 .n-drafts{display:grid;gap:10px}
+.n-drafts [data-spec="IM-DR-TITLE"]{font-weight:600}
 .n-dc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px;border:1px solid var(--sx-line);border-radius:var(--sx-radius-md);background:var(--sx-panel)}
 .n-dc[data-verified=false]{border-color:var(--sx-bad)}
 .n-check{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--sx-mute);margin-top:3px;display:grid;place-items:center}
@@ -873,7 +874,7 @@ function importScr() {
     ? `<div class="n-pdf"${sp("IM-PDF")}><b${sp("IM-PDF-TITLE")}>把 PDF 拖到这里</b><span class="n-small"${sp("IM-PDF-HINT")}>或点击选择文件 · 仅支持文字版 PDF</span>${mk(1)}</div>`
     : `<div class="n-field"><span class="n-small"${sp("IM-SRC-LABEL")}>直接粘贴正文</span><div class="n-ta"${sp("IM-TEXT")}>网页抓不到时，把正文复制到这里</div>${mk(1)}</div>`;
   const opt = (id, label, value) => `<span class="n-opt"${sp(id)}><span>${label}</span><span class="n-select"${sp(`${id}-VALUE`)}>${value}</span></span>`;
-  const run = s === "import-running" ? `<span class="n-btn" role="button" aria-disabled="true"${sp("IM-RUN", ' data-busy="true"')}>萃取中…</span>${mk(1)}` : `<span class="n-btn" role="button"${sp("IM-RUN")}>${["import-review", "import-error"].includes(s) ? "重新萃取" : "开始萃取"}</span>`;
+  const run = s === "import-running" ? `<span class="n-btn" role="button" aria-disabled="true"${sp("IM-RUN", ' data-busy="true"')}>萃取中…</span>${mk(1)}` : `<span class="n-btn" role="button"${mode === "pdf" || mode === "text" ? ' aria-disabled="true"' : ""}${sp("IM-RUN")}>${["import-review", "import-error"].includes(s) ? "重新萃取" : "开始萃取"}</span>`;
   let log;
   if (s === "import-running") log = I.log.slice(0, 3).map(logLine).join("") + logLine(I.runningLine);
   else if (s === "import-review") log = I.log.map(logLine).join("") + `<div class="n-log-sum"${sp("IM-LOG-SUM")}>完成 · 用时 ${I.summary.seconds}s · 本次花费 $${I.summary.cost}${mk(1)}</div>`;
