@@ -9,7 +9,9 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "playwright test --project=e2e --project=layout",
+    "capture": "tsx scripts/capture-frames.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
