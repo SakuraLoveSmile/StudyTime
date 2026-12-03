@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
+import { capturePage } from './capture-page';
 import { frames, manifest, type Frame } from './frame-matrix';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, 'copy-to': { type: 'string' } } });
@@ -45,7 +46,7 @@ async function capture(browser: Browser, frame: Frame) {
       if (await target.count() || !(await page.locator(`[data-placeholder="${owner}"]`).count())) await target.hover();
     }
     const path = join(output, frame.file);
-    await page.screenshot({ path, fullPage: true });
+    await capturePage(page, path);
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
   } finally {
     await page.close();
