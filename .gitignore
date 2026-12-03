@@ -1,0 +1,12 @@
+node_modules/
+.next/
+data/
+.env.local
+artifacts/
+test-results/
+playwright-report/
+docs/design/mvp/2026-12-03/impl/
+docs/design/mvp/2026-12-03/frames/rerender/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
