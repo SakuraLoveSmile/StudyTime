@@ -1,0 +1,5 @@
+.heat { display: grid; grid-template-columns: repeat(16, minmax(0, 20px)); gap: 3px; }
+.heat i { aspect-ratio: 1; border-radius: 3px; background: var(--sx-soft); }
+.heat i[data-l="1"] { background: color-mix(in srgb, var(--sx-accent) 30%, var(--sx-soft)); }
+.heat i[data-l="2"] { background: color-mix(in srgb, var(--sx-accent) 60%, var(--sx-soft)); }
+.heat i[data-l="3"] { background: var(--sx-accent); }

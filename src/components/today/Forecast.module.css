@@ -1,0 +1,22 @@
+.chart { display: flex; align-items: flex-end; gap: 8px; height: 96px; }
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+  gap: 4px;
+  font-size: var(--sx-text-xs);
+  color: var(--sx-mute);
+}
+.value { color: var(--sx-ink); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.bar {
+  width: 100%;
+  max-width: 26px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--sx-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--sx-accent) 35%, transparent);
+}
+.column:first-child .bar { background: var(--sx-accent); border-color: var(--sx-accent); }

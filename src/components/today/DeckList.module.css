@@ -1,0 +1,4 @@
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.identity { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat { flex: none; white-space: nowrap; color: var(--sx-mute); font-size: var(--sx-text-sm); }
