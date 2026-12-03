@@ -1,6 +1,83 @@
-import type { ImportView } from '@/lib/view/types';
+'use client';
 
-export function ImportScreen(_props: { view: ImportView }) {
-  void _props;
-  return <div data-placeholder="ImportScreen" />;
+import { useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Segment } from '@/components/ui/Segment';
+import { t } from '@/copy/zh-CN';
+import { runButton, type ImportInput, type ImportOptions } from '@/lib/derive/import';
+import type { ImportMode, ImportView } from '@/lib/view/types';
+import { SourceField } from './SourceField';
+import { OptionsRow } from './OptionsRow';
+import styles from './ImportScreen.module.css';
+
+export interface ImportScreenProps {
+  view: ImportView;
+  onStart?: (input: ImportInput, options: ImportOptions) => Promise<void>;
+}
+
+const modes = (['link', 'pdf', 'text'] as const).map(mode => ({
+  value: mode, mode, label: t(`import.mode.${mode}`), testId: 'im-mode-' + mode,
+}));
+
+function usePendingAction() {
+  const lock = useRef(false);
+  const [pending, setPending] = useState(false);
+  async function invoke(action: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(true);
+    try {
+      await action();
+    } catch {
+      // The owner supplies failure details through ImportView.error and log.
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+  return { pending, invoke };
+}
+
+function matchesSource(view: ImportView, input: ImportInput, submittedFile?: File) {
+  if (input.mode !== view.mode) return false;
+  if (input.mode === 'link') return input.url.trim() === view.input.url.trim();
+  if (input.mode === 'text') return input.text === view.input.text;
+  return !!input.file && input.file === submittedFile && input.file.name === view.input.fileName;
+}
+
+export function ImportScreen({ view, onStart }: ImportScreenProps) {
+  const [input, setInput] = useState<ImportInput>(() => ({ mode: view.mode, url: view.input.url, text: view.input.text }));
+  const [options, setOptions] = useState<ImportOptions>(() => ({
+    deck: view.options.deck, kind: view.options.kind, size: view.options.size,
+  }));
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [submittedFile, setSubmittedFile] = useState<File>();
+  const start = usePendingAction();
+  const run = runButton(view, matchesSource(view, input, submittedFile), input);
+  const busy = run.busy || start.pending;
+
+  function changeInput(patch: Partial<ImportInput>) {
+    setInput(previous => ({ ...previous, ...patch }));
+  }
+  function changeMode(mode: ImportMode) {
+    changeInput({ mode });
+  }
+
+  return <>
+    <h1 className={styles.title} data-testid="im-title">{t('import.title')}</h1>
+    <form className={styles.form} data-testid="im-form" noValidate onSubmit={event => {
+      event.preventDefault();
+      if (!run.disabled && onStart) void start.invoke(() => {
+        setSubmittedFile(input.mode === 'pdf' ? input.file : undefined);
+        return onStart(input, options);
+      });
+    }}>
+      <Segment data-testid="im-mode" options={modes} value={input.mode} onChange={changeMode} />
+      <SourceField input={input} onChange={changeInput} initialFileName={view.input.fileName} textRef={textRef} />
+      <OptionsRow options={options} decks={view.options.decks} onChange={setOptions} />
+      <div><Button type="submit" disabled={run.disabled || busy} data-testid="im-run" data-busy={busy || undefined}>
+        {t(busy ? 'import.run.busy' : run.key)}
+      </Button></div>
+    </form>
+  </>;
 }

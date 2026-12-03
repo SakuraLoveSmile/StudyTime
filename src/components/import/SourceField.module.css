@@ -1,0 +1,49 @@
+.field, .pdf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.field { gap: 6px; }
+.field label, .pdf span { font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.url, .text {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+}
+.url {
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: var(--sx-panel);
+  font: var(--sx-text-base)/1.5 var(--sx-font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text {
+  resize: none;
+  min-height: 96px;
+  padding: 10px 12px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-soft);
+  font: var(--sx-text-base)/1.6 var(--sx-font-sans);
+}
+.text::placeholder { color: var(--sx-mute); opacity: 1; }
+.pdf {
+  width: 100%;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 22px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-panel);
+}
+.pdf strong {
+  max-width: 100%;
+  font-size: var(--sx-text-base);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

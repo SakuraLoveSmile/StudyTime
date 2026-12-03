@@ -1,0 +1,38 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--sx-mute);
+  font-size: var(--sx-text-md);
+}
+.option { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; max-width: 100%; }
+.control { display: inline-grid; align-items: center; min-width: 0; }
+.control select {
+  grid-area: 1 / 1;
+  appearance: none;
+  field-sizing: content;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 27.5px 0 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  color: var(--sx-ink);
+  background: var(--sx-panel);
+  font: inherit;
+  cursor: pointer;
+}
+.control::after {
+  content: '';
+  box-sizing: content-box;
+  pointer-events: none;
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-right: 11px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--sx-mute);
+  border-bottom: 1.5px solid var(--sx-mute);
+  transform: translateY(-2px) rotate(45deg);
+}
