@@ -1,0 +1,248 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { Shell } from '@/components/shell/Shell';
+import { t } from '@/copy/zh-CN';
+import { fixtureView } from '@/lib/view/fixture';
+import type { ImportView, ShellView } from '@/lib/view/types';
+import { ImportScreen, type ImportScreenProps } from './ImportScreen';
+
+type Callbacks = Omit<ImportScreenProps, 'view'>;
+const by = (id: string) => screen.getByTestId('im-' + id);
+const absent = (id: string) => expect(screen.queryByTestId('im-' + id)).toBeNull();
+
+function insideShell(view: ImportView, shell: ShellView, callbacks: Callbacks = {}) {
+  return <Shell view={shell}><ImportScreen view={view} {...callbacks} /></Shell>;
+}
+function mount(state: string, callbacks: Callbacks = {}) {
+  const fixture = fixtureView('import-' + state);
+  return { ...render(insideShell(fixture.import!, fixture.shell, callbacks)), view: fixture.import!, shell: fixture.shell };
+}
+
+it.each(['link', 'pdf', 'text', 'running', 'review', 'error'])('S-01 marks Import current in %s', state => {
+  mount(state);
+  expect(within(screen.getByTestId('sh-side')).getByRole('link', { current: 'page' })).toHaveAttribute('data-target', 'import');
+});
+
+it('S-10 renders the link form, options and initial log', () => {
+  const { view } = mount('link');
+  expect(by('title')).toHaveTextContent(t('import.title'));
+  const modes = within(by('mode')).getAllByRole('button');
+  expect(modes.map(el => el.dataset.mode)).toEqual(['link', 'pdf', 'text']);
+  expect(modes.map(el => el.textContent)).toEqual([t('import.mode.link'), t('import.mode.pdf'), t('import.mode.text')]);
+  expect(modes.map(el => el.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  expect(by('src-label')).toHaveTextContent(t('import.link.label'));
+  expect(by('url')).toHaveValue(view.input.url);
+  expect(by('url')).not.toHaveAttribute('placeholder');
+  const options = within(by('opts')).getAllByRole('combobox') as HTMLSelectElement[];
+  expect(options.map(el => el.labels?.[0].firstElementChild?.textContent)).toEqual([t('import.opt.deck'), t('import.opt.kind'), t('import.opt.size')]);
+  expect(options.map(el => el.selectedOptions[0].textContent)).toEqual(['Redis', t('import.kind.auto'), t('import.size.standard')]);
+  expect(Array.from(options[0].options, o => o.textContent)).toEqual([t('import.deck.auto'), ...view.options.decks.map(d => d.name)]);
+  expect(Array.from(options[1].options, o => o.textContent)).toEqual([t('import.kind.auto'), t('material.qa'), t('material.article')]);
+  expect(Array.from(options[2].options, o => o.textContent)).toEqual([t('import.size.small'), t('import.size.standard'), t('import.size.large')]);
+  expect(by('run')).toHaveTextContent(t('import.run'));
+  expect(by('run')).not.toHaveAttribute('data-busy');
+  expect(by('log')).toHaveAttribute('data-phase', 'link');
+  expect([...by('log').children]).toEqual([by('log-ph')]);
+  expect(by('log-ph')).toHaveTextContent(t('import.log.placeholder'));
+  for (const id of ['drafts', 'err', 'pdf', 'text']) absent(id);
+});
+
+it('S-11 renders the PDF drop zone and file picker', () => {
+  mount('pdf');
+  expect(by('mode-pdf')).toHaveAttribute('aria-pressed', 'true');
+  expect(by('pdf-title')).toHaveTextContent(t('import.pdf.title'));
+  expect(by('pdf-hint')).toHaveTextContent(t('import.pdf.hint'));
+  expect(by('log')).toHaveAttribute('data-phase', 'pdf');
+  for (const id of ['src-label', 'url', 'text']) absent(id);
+});
+it('S-12 renders the empty text area with its label and placeholder', () => {
+  mount('text');
+  expect(by('mode-text')).toHaveAttribute('aria-pressed', 'true');
+  expect(by('src-label')).toHaveTextContent(t('import.text.label'));
+  expect(by('text')).toHaveAttribute('placeholder', t('import.text.placeholder'));
+  expect(by('log')).toHaveAttribute('data-phase', 'text');
+  for (const id of ['url', 'pdf']) absent(id);
+});
+it('S-13 shows only steps reached by an active run', () => {
+  mount('running');
+  expect(by('run')).toHaveTextContent(t('import.run.busy'));
+  expect(by('run')).toHaveAttribute('data-busy', 'true');
+  expect(by('run')).toHaveAttribute('aria-disabled', 'true');
+  expect(by('log')).toHaveAttribute('data-phase', 'running');
+  const lines = screen.getAllByTestId('im-log-line');
+  expect(lines.map(el => el.dataset.status)).toEqual(['ok', 'ok', 'ok', 'run']);
+  expect(screen.getAllByTestId('im-log-key').map(el => el.textContent)).toEqual([t('import.step.fetch'), t('import.step.extract'), t('import.step.classify'), t('import.step.distill')]);
+  expect(within(lines[3]).getByTestId('im-log-detail')).toHaveTextContent(t('import.log.distill.running', { chunk: 5, chunks: 9, count: 18 }));
+  expect(within(lines[3]).queryByTestId('im-log-time')).toBeNull();
+  for (const id of ['log-ph', 'log-sum', 'drafts', 'err']) absent(id);
+});
+it('S-14 shows the finished log and verified draft selection', () => {
+  mount('review');
+  expect(by('run')).toHaveTextContent(t('import.run.again'));
+  expect(by('log')).toHaveAttribute('data-phase', 'review');
+  expect(screen.getAllByTestId('im-log-line').map(el => el.dataset.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'warn', 'ok']);
+  expect(screen.getAllByTestId('im-log-key').map(el => el.textContent)).toEqual([t('import.step.fetch'), t('import.step.extract'), t('import.step.classify'), t('import.step.distill'), t('import.step.verify'), t('import.step.lesson')]);
+  expect(by('log-sum')).toHaveTextContent(t('import.log.done', { seconds: '46.8', cost: '0.31' }));
+  expect(by('dr-title')).toHaveTextContent(t('import.drafts.title', { count: 34 }));
+  expect(by('dr-hint')).toHaveTextContent(t('import.drafts.hint'));
+  const rows = screen.getAllByTestId('im-dr-row');
+  expect(rows.map(el => el.dataset.verified)).toEqual(['false', 'true', 'true', 'true']);
+  rows.forEach((el, i) => {
+    const row = within(el);
+    expect(row.getByRole('checkbox')).toHaveAttribute('aria-checked', String(i > 0));
+    expect(row.getByRole('checkbox')).toHaveAttribute('data-checked', String(i > 0));
+    expect(row.getByTestId('im-dr-quote').textContent?.startsWith(t(i ? 'import.drafts.quote' : 'import.drafts.quote.missing'))).toBe(true);
+    expect(row.getByTestId('im-dr-edit')).toHaveTextContent(t('import.drafts.edit'));
+  });
+  expect(by('dr-adopt')).toHaveAttribute('data-count', '33');
+  expect(by('dr-adopt')).toHaveTextContent(t('import.drafts.adopt', { count: 33 }));
+  expect(by('dr-open')).toHaveTextContent(t('import.drafts.open'));
+  absent('err');
+});
+it('S-15 renders a stopped run and the link failure recovery', () => {
+  mount('error');
+  expect(by('log')).toHaveAttribute('data-phase', 'error');
+  expect(by('log-line')).toHaveAttribute('data-status', 'err');
+  expect(by('log-key')).toHaveTextContent(t('import.step.fetch'));
+  expect(by('log-detail')).toHaveTextContent(t('import.log.err.login', { status: 403 }));
+  expect(by('log-time')).toHaveTextContent('1.4s');
+  expect(by('log-sum')).toHaveTextContent(t('import.log.stopped'));
+  expect(by('err-text')).toHaveTextContent(t('import.error.login'));
+  expect(by('err-switch')).toHaveTextContent(t('import.error.switch'));
+  expect(by('run')).toHaveTextContent(t('import.run.again'));
+  absent('drafts');
+});
+
+it('B-04 keeps input and all option values when changing mode', async () => {
+  const user = userEvent.setup();
+  mount('link');
+  await user.clear(by('url'));
+  await user.type(by('url'), 'https://example.org/path');
+  await user.selectOptions(by('opt-deck-value'), 'auto');
+  await user.selectOptions(by('opt-kind-value'), 'qa');
+  await user.selectOptions(by('opt-size-value'), 'large');
+  await user.click(by('mode-text'));
+  await user.type(by('text'), 'saved');
+  await user.click(by('mode-link'));
+  expect(by('url')).toHaveValue('https://example.org/path');
+  await user.click(by('mode-text'));
+  expect(by('text')).toHaveValue('saved');
+  expect(by('opt-deck-value')).toHaveValue('auto');
+  expect(by('opt-kind-value')).toHaveValue('qa');
+  expect(by('opt-size-value')).toHaveValue('large');
+});
+
+it('B-05 ignores invalid inputs and starts with the chosen PDF or pasted text', async () => {
+  const user = userEvent.setup();
+  const onStart = vi.fn().mockResolvedValue(undefined);
+  const { container } = mount('link', { onStart });
+  await user.clear(by('url'));
+  await user.type(by('url'), '/relative');
+  await user.click(by('run'));
+  expect(by('run')).toHaveAttribute('aria-disabled', 'true');
+  await user.click(by('mode-pdf'));
+  const file = new File(['pdf'], 'test.pdf', { type: 'application/pdf' });
+  fireEvent.drop(by('pdf'), { dataTransfer: { files: [new File([], 'wrong.txt', { type: 'text/plain' })] } });
+  await user.click(by('run'));
+  expect(by('run')).toHaveAttribute('aria-disabled', 'true');
+  expect(onStart).not.toHaveBeenCalled();
+  const picker = container.querySelector<HTMLInputElement>('input[type=file]')!;
+  await user.upload(picker, file);
+  expect(by('pdf-title')).toHaveTextContent('test.pdf');
+  expect(by('pdf-hint')).toHaveTextContent(t('import.pdf.hint'));
+  const dropped = new File([], 'drop.pdf', { type: 'application/pdf' });
+  fireEvent.drop(by('pdf'), { dataTransfer: { files: [dropped] } });
+  expect(by('pdf-title')).toHaveTextContent('drop.pdf');
+  await user.click(by('run'));
+  expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ mode: 'pdf', file: dropped }), { deck: 'Redis', kind: 'auto', size: 'standard' });
+  await user.click(by('mode-text'));
+  fireEvent.change(by('text'), { target: { value: 'a '.repeat(199) } });
+  await user.click(by('run'));
+  expect(onStart).toHaveBeenCalledTimes(1);
+  fireEvent.change(by('text'), { target: { value: 'a '.repeat(200) } });
+  await user.click(by('run'));
+  expect(onStart).toHaveBeenCalledTimes(2);
+});
+it('B-05 shows Retry only for the PDF still held from the last run', async () => {
+  const user = userEvent.setup();
+  const onStart = vi.fn().mockResolvedValue(undefined);
+  const { view, shell, rerender, container } = mount('pdf', { onStart });
+  const picker = container.querySelector<HTMLInputElement>('input[type=file]')!;
+  const original = new File(['one'], 'notes.pdf', { type: 'application/pdf' });
+  await user.upload(picker, original);
+  await user.click(by('run'));
+  rerender(insideShell({ ...view, sourceId: 'pdf-1', phase: 'review', input: { ...view.input, fileName: original.name } }, shell, { onStart }));
+  expect(by('run')).toHaveTextContent(t('import.run.again'));
+  await user.upload(picker, new File(['two'], original.name, { type: 'application/pdf' }));
+  expect(by('run')).toHaveTextContent(t('import.run'));
+});
+
+it('B-08 toggles by click and Space, keeps selection across updates and resets it for another source', async () => {
+  const user = userEvent.setup();
+  const { view, shell, rerender } = mount('review');
+  const boxes = screen.getAllByRole('checkbox');
+  await user.click(boxes[0]);
+  expect(boxes[0]).toHaveAttribute('data-checked', 'true');
+  expect(by('dr-adopt')).toHaveTextContent(t('import.drafts.adopt', { count: 34 }));
+  await user.keyboard('[Space]');
+  expect(boxes[0]).toHaveAttribute('aria-checked', 'false');
+  for (const box of boxes.slice(1)) await user.click(box);
+  const small = { ...view, drafts: { total: 4, rows: [...view.drafts!.rows] } };
+  rerender(insideShell(small, shell));
+  expect(by('dr-adopt')).toHaveAttribute('data-count', '0');
+  expect(by('dr-adopt')).toHaveAttribute('aria-disabled', 'true');
+  rerender(insideShell({ ...small, sourceId: 'another' }, shell));
+  expect(by('dr-adopt')).toHaveAttribute('data-count', '3');
+});
+it('B-11 keeps Edit inert and leaves draft selection as it was', async () => {
+  const user = userEvent.setup();
+  mount('review');
+  const edit = screen.getAllByTestId('im-dr-edit')[0];
+  expect(edit).toHaveAttribute('aria-disabled', 'true');
+  await user.click(edit);
+  expect(by('dr-adopt')).toHaveAttribute('data-count', '33');
+  expect(within(screen.getAllByTestId('im-dr-row')[0]).queryByRole('textbox')).toBeNull();
+});
+it('B-12 switches from a failed link to a focused text area and retains options', async () => {
+  const user = userEvent.setup();
+  mount('error');
+  await user.selectOptions(by('opt-deck-value'), 'auto');
+  await user.selectOptions(by('opt-kind-value'), 'article');
+  await user.selectOptions(by('opt-size-value'), 'small');
+  await user.click(by('err-switch'));
+  expect(by('text')).toHaveFocus();
+  expect(by('mode-text')).toHaveAttribute('aria-pressed', 'true');
+  for (const [key, value] of [['deck', 'auto'], ['kind', 'article'], ['size', 'small']]) expect(by('opt-' + key + '-value')).toHaveValue(value);
+  expect(by('run')).toHaveTextContent(t('import.run'));
+  absent('err-switch');
+});
+it('B-24 locks Start while the callback is pending and permits retry after settlement', async () => {
+  const user = userEvent.setup();
+  const request = Promise.withResolvers<void>();
+  const onStart = vi.fn(() => request.promise);
+  mount('link', { onStart });
+  await user.click(by('run'));
+  expect(by('run')).toHaveAttribute('data-busy', 'true');
+  await user.click(by('run'));
+  fireEvent.submit(by('form'));
+  expect(onStart).toHaveBeenCalledTimes(1);
+  await act(async () => request.reject(new Error('test failure')));
+  await user.click(by('run'));
+  expect(onStart).toHaveBeenCalledTimes(2);
+});
+it('B-09 B-10 forwards selected draft IDs only once and Open leaves them untouched', async () => {
+  const user = userEvent.setup();
+  const request = Promise.withResolvers<void>();
+  const onAdopt = vi.fn(() => request.promise);
+  const onOpenLesson = vi.fn();
+  const { view } = mount('review', { onAdopt, onOpenLesson });
+  await user.click(by('dr-open'));
+  expect(onOpenLesson).toHaveBeenCalledTimes(1);
+  expect(onAdopt).not.toHaveBeenCalled();
+  await user.click(by('dr-adopt'));
+  await user.click(by('dr-adopt'));
+  expect(onAdopt).toHaveBeenCalledTimes(1);
+  expect(onAdopt).toHaveBeenCalledWith(view.drafts!.rows.filter(row => row.verified).map(row => row.id));
+  await act(async () => request.resolve());
+});
