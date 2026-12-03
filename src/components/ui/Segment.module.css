@@ -1,0 +1,18 @@
+.segment {
+  display: inline-flex;
+  justify-self: start;
+  align-self: start;
+  background: var(--sx-soft);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+.segment button {
+  padding: 6px 12px;
+  border-radius: var(--sx-radius-sm);
+  font-size: var(--sx-text-md);
+  line-height: 1.4;
+  color: var(--sx-mute);
+  white-space: nowrap;
+}
+.segment button[aria-pressed=true] { background: var(--sx-panel); color: var(--sx-ink); font-weight: 600; }

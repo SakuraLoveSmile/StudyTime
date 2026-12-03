@@ -1,0 +1,5 @@
+.status { flex-shrink: 0; font-size: var(--sx-text-xs); font-weight: 600; white-space: nowrap; }
+.status[data-state=ready] { color: var(--sx-good); }
+.status[data-state=running] { color: var(--sx-warn); }
+.status[data-state=failed] { color: var(--sx-bad); }
+.status[data-state=review] { color: var(--sx-accent); }

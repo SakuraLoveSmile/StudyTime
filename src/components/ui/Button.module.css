@@ -1,0 +1,19 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--sx-radius-md);
+  font-size: var(--sx-text-base);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.primary { background: var(--sx-accent); color: var(--sx-on-accent); }
+.ghost { background: transparent; color: var(--sx-ink); border-color: var(--sx-line); }
+.button:hover:not([aria-disabled=true]) { filter: brightness(1.08); }
+.button[aria-disabled=true] { opacity: .55; cursor: default; }

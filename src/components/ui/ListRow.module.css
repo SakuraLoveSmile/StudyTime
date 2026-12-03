@@ -1,0 +1,16 @@
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-soft);
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+a.row:hover { background: var(--sx-accent-soft); }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1; }
+.title, .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { font-size: var(--sx-text-sm); color: var(--sx-mute); }
