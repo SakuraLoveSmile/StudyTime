@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { Segment } from '@/components/ui/Segment';
 import { t } from '@/copy/zh-CN';
@@ -8,11 +9,16 @@ import { runButton, type ImportInput, type ImportOptions } from '@/lib/derive/im
 import type { ImportMode, ImportView } from '@/lib/view/types';
 import { SourceField } from './SourceField';
 import { OptionsRow } from './OptionsRow';
+import { LogPanel } from './LogPanel';
+import { DraftsReview } from './DraftsReview';
+import { ErrorHelp } from './ErrorHelp';
 import styles from './ImportScreen.module.css';
 
 export interface ImportScreenProps {
   view: ImportView;
   onStart?: (input: ImportInput, options: ImportOptions) => Promise<void>;
+  onAdopt?: (checkedIds: string[]) => Promise<void>;
+  onOpenLesson?: () => void;
 }
 
 const modes = (['link', 'pdf', 'text'] as const).map(mode => ({
@@ -45,7 +51,7 @@ function matchesSource(view: ImportView, input: ImportInput, submittedFile?: Fil
   return !!input.file && input.file === submittedFile && input.file.name === view.input.fileName;
 }
 
-export function ImportScreen({ view, onStart }: ImportScreenProps) {
+export function ImportScreen({ view, onStart, onAdopt, onOpenLesson }: ImportScreenProps) {
   const [input, setInput] = useState<ImportInput>(() => ({ mode: view.mode, url: view.input.url, text: view.input.text }));
   const [options, setOptions] = useState<ImportOptions>(() => ({
     deck: view.options.deck, kind: view.options.kind, size: view.options.size,
@@ -53,6 +59,7 @@ export function ImportScreen({ view, onStart }: ImportScreenProps) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [submittedFile, setSubmittedFile] = useState<File>();
   const start = usePendingAction();
+  const adopt = usePendingAction();
   const run = runButton(view, matchesSource(view, input, submittedFile), input);
   const busy = run.busy || start.pending;
 
@@ -61,6 +68,10 @@ export function ImportScreen({ view, onStart }: ImportScreenProps) {
   }
   function changeMode(mode: ImportMode) {
     changeInput({ mode });
+  }
+  function switchToText() {
+    flushSync(() => changeMode('text'));
+    textRef.current?.focus();
   }
 
   return <>
@@ -79,5 +90,11 @@ export function ImportScreen({ view, onStart }: ImportScreenProps) {
         {t(busy ? 'import.run.busy' : run.key)}
       </Button></div>
     </form>
+    <LogPanel view={view} mode={input.mode} />
+    {view.phase === 'review' && view.drafts && view.drafts.total > 0 && (
+      <DraftsReview key={view.sourceId} view={view} total={view.drafts.total} pending={adopt.pending}
+        onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson} />
+    )}
+    {view.phase === 'error' && view.error && <ErrorHelp reason={view.error.reason} mode={input.mode} onSwitch={switchToText} />}
   </>;
 }

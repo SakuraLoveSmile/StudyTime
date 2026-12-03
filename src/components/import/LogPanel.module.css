@@ -1,0 +1,19 @@
+.panel {
+  min-height: 190px;
+  padding: 14px 16px;
+  overflow: hidden;
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-log-bg);
+  color: var(--sx-log-ink);
+  font: var(--sx-text-sm)/1.9 var(--sx-font-mono);
+}
+.line { display: flex; min-width: 0; gap: 8px; white-space: nowrap; }
+.status { flex: none; width: 1.2em; text-align: center; }
+.line[data-status=ok] .status { color: var(--sx-log-ok); }
+.line[data-status=run] .status, .line[data-status=warn] .status { color: var(--sx-log-run); }
+.line[data-status=err] .status { color: var(--sx-log-err); }
+.key { flex: none; width: 6.5em; color: var(--sx-log-key); }
+.detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.time { flex: none; margin-left: auto; color: var(--sx-log-dim); }
+.dim { color: var(--sx-log-dim); }
+@media (max-width: 760px) { .time { display: none; } }

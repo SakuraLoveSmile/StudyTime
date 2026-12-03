@@ -1,0 +1,11 @@
+.help {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: var(--sx-text-md);
+  color: var(--sx-ink);
+  background: color-mix(in srgb, var(--sx-bad) 10%, var(--sx-panel));
+  border-radius: var(--sx-radius-md);
+}
