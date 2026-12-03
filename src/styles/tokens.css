@@ -1,0 +1,69 @@
+:root {
+  --sx-bg: #fbfbfd;
+  --sx-panel: #ffffff;
+  --sx-soft: #f1f2f8;
+  --sx-ink: #151826;
+  --sx-mute: #5b6180;
+  --sx-line: #e2e4ee;
+  --sx-accent: #3341c2;
+  --sx-accent-soft: #e9ebfb;
+  --sx-on-accent: #ffffff;
+  --sx-hl: #ffe24d;
+  --sx-good: #1b7f53;
+  --sx-warn: #a8530a;
+  --sx-bad: #b93a12;
+  --sx-log-bg: #141729;
+  --sx-log-ink: #d9dcf2;
+  --sx-log-key: #8f9bff;
+  --sx-log-ok: #62d6a0;
+  --sx-log-run: #ffd95a;
+  --sx-log-err: #ff8e6b;
+  --sx-log-dim: #7d84a8;
+  --sx-shadow-nav: 0 1px 2px rgba(21,24,38,.08);
+  --sx-shadow-card: 0 18px 36px -30px rgba(31,42,107,.55);
+  color-scheme: light;
+  --font-scale: 1;
+  --sx-font-sans: "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  --sx-font-serif: "Songti SC","STSong","Noto Serif SC",serif;
+  --sx-font-mono: "SF Mono",Menlo,Consolas,monospace;
+  --sx-text-xs: calc(12px * var(--font-scale));
+  --sx-text-sm: calc(13px * var(--font-scale));
+  --sx-text-md: calc(14px * var(--font-scale));
+  --sx-text-base: calc(15px * var(--font-scale));
+  --sx-text-lg: calc(16px * var(--font-scale));
+  --sx-text-xl: calc(22px * var(--font-scale));
+  --sx-text-num: calc(34px * var(--font-scale));
+  --sx-radius-sm: 7px;
+  --sx-radius-md: 10px;
+  --sx-radius-lg: 12px;
+  --sx-radius-xl: 16px;
+  --sx-radius-pill: 999px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sx-bg: #0e1020;
+    --sx-panel: #151a2e;
+    --sx-soft: #1c2139;
+    --sx-ink: #e8eaf6;
+    --sx-mute: #9ca2c2;
+    --sx-line: #2a2f4b;
+    --sx-accent: #909aff;
+    --sx-accent-soft: #232a52;
+    --sx-on-accent: #151a2e;
+    --sx-hl: #8a7414;
+    --sx-good: #55d39b;
+    --sx-warn: #f2a65e;
+    --sx-bad: #ff8e6b;
+    --sx-log-bg: #0a0c18;
+    --sx-log-ink: #d9dcf2;
+    --sx-log-key: #8f9bff;
+    --sx-log-ok: #62d6a0;
+    --sx-log-run: #ffd95a;
+    --sx-log-err: #ff8e6b;
+    --sx-log-dim: #7d84a8;
+    --sx-shadow-nav: 0 1px 2px rgba(0,0,0,.4);
+    --sx-shadow-card: 0 18px 36px -30px rgba(0,0,0,.9);
+    color-scheme: dark;
+  }
+}

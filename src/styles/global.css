@@ -1,0 +1,31 @@
+@import './tokens.css';
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  transition: none;
+  animation: none;
+  scroll-behavior: auto;
+}
+
+body {
+  margin: 0;
+  background: var(--sx-bg);
+  font: var(--sx-text-base)/1.6 var(--sx-font-sans);
+  color: var(--sx-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
