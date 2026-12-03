@@ -1,0 +1,74 @@
+export type ISODate = string;            // 本地日期 YYYY-MM-DD
+export type ISODateTime = string;        // 本地时间 ISO 8601
+export type Screen = 'today' | 'import' | 'library' | 'lesson' | 'review';
+export type SourceKind = 'web' | 'pdf' | 'text';
+export type SourceStatus = 'ready' | 'running' | 'failed' | 'review';
+export type FailReason = 'noKey' | 'login' | 'unreachable' | 'tooLarge' | 'scanned' | 'thin' | 'api' | 'empty' | 'unexpected';
+export type Material = 'qa' | 'article';
+export type MasteryLevel = 0 | 1 | 2;
+export type ImportMode = 'link' | 'pdf' | 'text';
+export type Step = 'fetch' | 'read' | 'extract' | 'classify' | 'distill' | 'verify' | 'lesson';
+
+export interface ShellView { screen: Screen; due: number }
+
+export interface DeckSummary { id: string; name: string; cards: number; mastery: number }
+
+export interface SourceSummary {
+  id: string; title: string; kind: SourceKind; status: SourceStatus; importedOn: ISODate;
+  cards?: number; progress?: number; pending?: number; page?: number; pages?: number; reason?: FailReason;
+}
+
+export interface TodayView {
+  now: ISODateTime; hasSources: boolean;
+  due: number; reviewDue: number; newToday: number; dueTomorrow: number;
+  streak: number; heat: (0 | 1 | 2 | 3)[];   // 112 项，最后一项是今天
+  forecast: number[];                        // 7 项，第一项是今天
+  decks: DeckSummary[]; recent: SourceSummary[];
+}
+
+export interface LogLine { step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number }
+export interface DraftRow { id: string; q: string; a: string; quote: string; verified: boolean }
+export interface ImportView {
+  mode: ImportMode;
+  input: { url: string; text: string; fileName?: string };
+  options: { decks: { id: string; name: string }[]; deck: string | 'auto'; kind: 'auto' | Material; size: 'small' | 'standard' | 'large' };
+  phase: 'idle' | 'running' | 'review' | 'error';
+  sourceId?: string;
+  log: LogLine[];
+  summary?: { kind: 'done'; seconds: number; cost: number } | { kind: 'stopped' };
+  drafts?: { total: number; rows: DraftRow[] };
+  error?: { reason: FailReason };
+}
+
+export interface LibraryView { sourceCount: number; groups: { deck: DeckSummary; sources: SourceSummary[] }[] }
+
+export type Where = { kind: 'section'; n: number; title: string } | { kind: 'page'; page: number };
+export interface CardView {
+  id: string; q: string; one: string; pts: string[]; deep: string; followups: string[];
+  difficulty: 1 | 2 | 3; level: MasteryLevel; where: Where;
+  quote: { before: string; text: string; after: string; verified: boolean };
+}
+export interface LessonView {
+  sourceId: string; deck: string; title: string; origin: string; kind: SourceKind; url?: string;
+  material: Material; importedOn: ISODate; view: 'read' | 'cheat';
+  summary: [string, string, string];
+  mastery: { mastered: number; learning: number; new: number; total: number };
+  sections: { id: string; title: string; count: number; cards: CardView[] }[];
+}
+
+export interface ReviewCard extends CardView { deck: string; section: string; sourceTitle: string }
+export interface ReviewView {
+  phase: 'question' | 'answer' | 'done' | 'empty';
+  index?: number; total?: number; card?: ReviewCard; typed?: string;
+  intervals?: [number, number, number, number];   // 毫秒，对应评分 1–4
+  done?: { count: number; good: number; tomorrow: number };
+  nextDue?: number;
+}
+
+export interface LessonOpen { cardId: string; tab: 'one' | 'pts' | 'deep'; source: boolean }
+
+export interface FrameView {
+  shell: ShellView;
+  today?: TodayView; import?: ImportView; library?: LibraryView; lesson?: LessonView; review?: ReviewView;
+  lessonOpen?: LessonOpen;   // 只给截帧路由用：还原 lesson-open / lesson-deep / lesson-source 的展开态
+}

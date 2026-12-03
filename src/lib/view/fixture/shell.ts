@@ -1,0 +1,19 @@
+import type { Screen, ShellView } from '../types';
+import { data } from './data';
+
+const screens = {
+  today: 'today', 'first-run': 'today', 'today-edge': 'today',
+  'import-link': 'import', 'import-pdf': 'import', 'import-text': 'import',
+  'import-running': 'import', 'import-review': 'import', 'import-error': 'import',
+  library: 'library', 'library-empty': 'library',
+  'lesson-read': 'lesson', 'lesson-open': 'lesson', 'lesson-deep': 'lesson',
+  'lesson-source': 'lesson', 'lesson-cheat': 'lesson',
+  'review-question': 'review', 'review-answer': 'review', 'review-done': 'review', 'review-empty': 'review',
+} satisfies Record<string, Screen>;
+
+export function shellFixture(state: string): ShellView {
+  if (!Object.hasOwn(screens, state)) throw new Error(`Unknown frame state: ${state}`);
+  const empty = ['first-run', 'library-empty', 'review-done', 'review-empty'].includes(state);
+  const due = empty ? 0 : state === 'today-edge' ? data.todayEdge.due : data.today.due;
+  return { screen: screens[state as keyof typeof screens], due };
+}
