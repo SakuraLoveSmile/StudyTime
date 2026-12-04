@@ -1,0 +1,13 @@
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--sx-line); }
+.tabs button {
+  padding: 7px 10px; font-size: var(--sx-text-md); color: var(--sx-mute);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+}
+.tabs button[aria-selected=true] { color: var(--sx-accent); border-bottom-color: var(--sx-accent); font-weight: 600; }
+.pane { font-size: var(--sx-text-base); overflow-wrap: anywhere; }
+.pane p, .pane ol { margin: 0; }
+.pane ol { padding-left: 1.3em; display: grid; gap: 4px; }
+.pane code { font-family: var(--sx-font-mono); font-size: .88em; background: var(--sx-soft); padding: 1px 5px; border-radius: 4px; }
+.followups { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.followups button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.label { font-size: var(--sx-text-sm); color: var(--sx-mute); }
