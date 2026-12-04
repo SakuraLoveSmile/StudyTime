@@ -1,0 +1,3 @@
+.header { display: flex; gap: 14px; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; }
+.title { margin: 0; font: 700 var(--sx-text-xl)/1.3 var(--sx-font-serif); }
+.sub { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }

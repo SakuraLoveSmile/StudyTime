@@ -1,0 +1,5 @@
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; }
+.name { margin: 0; min-width: 0; font: 700 var(--sx-text-lg)/1.4 var(--sx-font-serif); overflow: clip; overflow-clip-margin: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.meta { font-size: var(--sx-text-sm); color: var(--sx-mute); flex: none; }
+.text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
