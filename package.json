@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --project=e2e --project=layout",
-    "capture": "tsx scripts/capture-frames.ts"
+    "capture": "tsx scripts/capture-frames.ts",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
