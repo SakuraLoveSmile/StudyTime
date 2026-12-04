@@ -12,7 +12,8 @@
     "test": "vitest run",
     "e2e": "playwright test --project=e2e --project=layout",
     "capture": "tsx scripts/capture-frames.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "ingest:check": "tsx scripts/ingest-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
