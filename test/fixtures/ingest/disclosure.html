@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><title>Queues and workers</title></head><body>
+<main><article>
+  <h2>Processing jobs</h2>
+  <p>Workers pull a job from a queue and acknowledge it after processing. The following examples show how to keep the order of operations visible and how to recover after a handler returns an error.</p>
+  <div class="items">
+    <div class="group-[AccordionHeader]">
+      <h3><button id="basic" aria-expanded="false">Basic worker<span aria-hidden="true">▼</span></button></h3>
+      <div role="region" aria-labelledby="basic" hidden>
+        <p>Acknowledge the job after writing the result.</p>
+        <div class="overflow-hidden"><div role="tabpanel"><button>Copy code</button>
+          <pre><code class="language-python">for job in queue:
+    store(<span>job</span>)
+
+    ack(job)</code></pre>
+        </div></div>
+        <span hidden>Hidden debug output</span>
+        <script>analyticsProbe()</script>
+      </div>
+    </div>
+    <div>
+      <h3><button id="failure" aria-expanded="false">Handler failure</button></h3>
+      <div role="region" aria-labelledby="failure" hidden>
+        <p>Return the failed job to the queue.</p>
+        <pre><code class="language-python">except IOError:
+    retry(job)</code></pre>
+      </div>
+    </div>
+  </div>
+  <h2>After processing</h2>
+  <p>Record the completion time before shutting down the worker. Keep failed jobs available for retry so that a temporary failure does not discard pending work.</p>
+  <aside><nav><h3><button id="menu" aria-expanded="false">Navigation</button></h3>
+    <div role="region" aria-labelledby="menu" hidden><pre><code>sidebar_only()</code></pre></div>
+  </nav></aside>
+</article></main>
+</body></html>

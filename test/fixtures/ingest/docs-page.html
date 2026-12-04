@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Configuration · Example CLI</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="/">Example CLI</a>
+      <a href="/docs">Docs</a>
+      <a href="/changelog">Changelog</a>
+    </header>
+    <nav class="sidebar">
+      <a href="#install">Installation</a>
+      <a href="#configure">Configuration</a>
+      <a href="#commands">Commands</a>
+    </nav>
+    <main>
+      <article>
+        <h1>Configuration</h1>
+        <p>
+          Example CLI reads its configuration from a JSON file in the project root. Every
+          key has a documented default, and a command line flag overrides the file value
+          for the current run only.
+        </p>
+        <h2>Installation</h2>
+        <p>
+          Install the package with npm and run the setup command once. The setup command
+          creates the configuration file with the defaults below and prints the path it
+          wrote, so a fresh checkout can be made working without editing anything.
+        </p>
+        <pre><code>npm install example-cli
+example-cli init</code></pre>
+        <h2>Configuration</h2>
+        <p>
+          The configuration file has three keys. <code>output</code> selects the report
+          format, <code>concurrency</code> sets how many jobs run at the same time, and
+          <code>strict</code> turns validation warnings into errors.
+        </p>
+        <pre><code>{
+  "output": "json",
+  "concurrency": 4,
+  "strict": false
+}</code></pre>
+        <h3>Overriding values</h3>
+        <p>
+          Pass the flag twice to override a value for one run. Flags never write back to
+          the file, so a script can safely run with a stricter setting than the developer
+          uses interactively.
+        </p>
+        <h2>Commands</h2>
+        <p>
+          The tool exposes four commands: init, check, build and clean. Each command
+          prints a single summary line when it finishes, and exits with a non-zero code
+          when validation fails, which makes it safe to use in continuous integration.
+        </p>
+        <h3>Exit codes</h3>
+        <p>
+          Exit code zero means the command succeeded. Code one means validation found a
+          problem, and code two means the configuration file could not be read at all.
+        </p>
+      </article>
+    </main>
+    <footer><p>Example CLI documentation footer.</p></footer>
+  </body>
+</html>
