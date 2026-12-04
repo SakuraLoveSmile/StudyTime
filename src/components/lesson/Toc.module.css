@@ -1,0 +1,7 @@
+.toc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; font-size: var(--sx-text-md); }
+.toc a { color: var(--sx-mute); padding: 5px 8px; border-radius: var(--sx-radius-sm); white-space: nowrap; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.toc span { font-size: var(--sx-text-sm); margin-left: 4px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .toc { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .toc a { flex: none; }
+}

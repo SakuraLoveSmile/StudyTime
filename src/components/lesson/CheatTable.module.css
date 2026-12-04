@@ -1,0 +1,6 @@
+.table { overflow: hidden; border: 1px solid var(--sx-line); border-radius: var(--sx-radius-lg); background: var(--sx-panel); }
+.row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; padding: 10px 14px; font-size: var(--sx-text-md); }
+.row + .row { border-top: 1px solid var(--sx-line); }
+.question { font-weight: 600; }
+.note { margin: 0; color: var(--sx-mute); font-size: var(--sx-text-sm); }
+@media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

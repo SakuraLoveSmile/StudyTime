@@ -1,0 +1,7 @@
+.header { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: flex-end; }
+.intro { min-width: 0; overflow-wrap: anywhere; }
+.intro p { margin: 0; color: var(--sx-mute); font-size: var(--sx-text-sm); }
+.intro h1 { margin: 0; font: 700 var(--sx-text-xl)/1.3 var(--sx-font-serif); }
+.segment { display: inline-flex; gap: 2px; background: var(--sx-soft); border-radius: 9px; padding: 3px; }
+.segment a { padding: 6px 12px; border-radius: var(--sx-radius-sm); font-size: var(--sx-text-md); color: var(--sx-mute); line-height: 1.4; white-space: nowrap; text-decoration: none; }
+.segment a[aria-pressed=true] { background: var(--sx-panel); color: var(--sx-ink); font-weight: 600; }

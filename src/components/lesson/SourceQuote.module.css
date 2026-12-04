@@ -1,0 +1,5 @@
+.quote { display: grid; gap: 6px; padding: 12px 14px; border-left: 3px solid var(--sx-accent); background: var(--sx-soft); border-radius: 0 var(--sx-radius-md) var(--sx-radius-md) 0; font-size: var(--sx-text-md); }
+.quote p { margin: 0; }
+.quote mark { color: inherit; background: linear-gradient(transparent 58%, var(--sx-hl) 58%); padding: 0 1px; }
+.meta { color: var(--sx-mute); font-size: var(--sx-text-sm); }
+.quote a { justify-self: start; font-size: var(--sx-text-sm); color: var(--sx-accent); text-decoration: none; }

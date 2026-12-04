@@ -1,0 +1,6 @@
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip { font-size: var(--sx-text-xs); font-weight: 600; line-height: 1.6; padding: 2px 8px; border-radius: var(--sx-radius-pill); white-space: nowrap; }
+.chip[data-level="2"] { background: color-mix(in srgb, var(--sx-good) 16%, transparent); color: var(--sx-good); }
+.chip[data-level="1"] { background: color-mix(in srgb, var(--sx-warn) 16%, transparent); color: var(--sx-warn); }
+.chip[data-level="0"] { background: var(--sx-soft); color: var(--sx-mute); }
+.total { font-size: var(--sx-text-sm); color: var(--sx-mute); }
