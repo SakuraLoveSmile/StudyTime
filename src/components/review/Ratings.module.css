@@ -1,0 +1,15 @@
+.rates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rate {
+  display: grid; gap: 2px; text-align: center; padding: 9px 6px;
+  border: 1px solid var(--sx-line); border-radius: var(--sx-radius-md); background: var(--sx-panel);
+}
+.rate:hover { border-color: var(--sx-accent); }
+.rate b { font-size: var(--sx-text-base); line-height: 1.4; font-weight: 700; }
+.rate span { font-size: var(--sx-text-xs); color: var(--sx-mute); white-space: nowrap; }
+.rate[data-rating="1"] b { color: var(--sx-bad); }
+.rate[data-rating="2"] b { color: var(--sx-warn); }
+.rate[data-rating="3"] b { color: var(--sx-good); }
+.rate[data-rating="4"] b { color: var(--sx-accent); }
+@media (max-width: 760px) {
+  .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

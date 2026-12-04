@@ -1,0 +1,3 @@
+.done { justify-items: center; text-align: center; }
+.stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 32px; }
+.stat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: center; }

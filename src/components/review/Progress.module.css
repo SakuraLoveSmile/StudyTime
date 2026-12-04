@@ -1,0 +1,5 @@
+.progress { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.line {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  font-size: var(--sx-text-sm); color: var(--sx-mute); overflow-wrap: anywhere;
+}
