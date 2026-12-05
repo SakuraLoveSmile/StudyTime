@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom';
 import TurndownService from 'turndown';
 import { IngestError, thinFailure } from './errors';
 import { nonWhitespaceChars, webOrigin } from './normalize';
-import { splitByHeadings, type ExtractedSource } from './sections';
+import { splitByHeadings, splitNumberedSections, type ExtractedSource } from './sections';
 
 /** 正文少于 200 个非空白字符判 thin（SPEC §5.9）。 */
 export const MIN_SOURCE_CHARS = 200;
@@ -126,5 +126,10 @@ export function extractWeb(html: string, url: string): ExtractedSource {
   const chars = nonWhitespaceChars(markdown);
   if (chars < MIN_SOURCE_CHARS) throw new IngestError(thinFailure(chars));
   const sourceTitle = title || webOrigin(url) || url;
-  return { title: sourceTitle, text: markdown, chars, sections: splitByHeadings(markdown, sourceTitle) };
+  const sections = splitByHeadings(markdown, sourceTitle);
+  if (sections.length <= 1) {
+    const numbered = splitNumberedSections(markdown, sourceTitle);
+    if (numbered.length > 1) return { title: sourceTitle, text: markdown, chars, sections: numbered };
+  }
+  return { title: sourceTitle, text: markdown, chars, sections };
 }

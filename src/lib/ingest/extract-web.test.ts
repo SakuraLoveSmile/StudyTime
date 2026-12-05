@@ -133,3 +133,55 @@ it('保留徽章区里的项目标题与简介，并排除紧随的徽章导航'
   expect(text.indexOf('Use one portable queue')).toBeLessThan(text.indexOf('## Installation'));
   expect(text).not.toMatch(/Community links|build badge/u);
 });
+
+it('清洗节标题中的链接、强调与零宽字符', () => {
+  const body = '这一段用于凑够正文长度。'.repeat(20);
+  const html = [
+    '<html><head><title>标题清洗样例</title></head><body><article>',
+    `<p>${body}</p>`,
+    '<h2><a href="#list">列表渲染</a></h2>',
+    `<p>${body}</p>`,
+    '<h2><strong>概要</strong></h2>',
+    `<p>${body}</p>`,
+    '</article></body></html>',
+  ].join('');
+  const source = extractWeb(html, 'https://example.dev/title');
+  expect(source.sections.map((section) => section.title)).toEqual(['列表渲染', '概要']);
+  expect(source.sections.every((section) => !/[\[\]()*#]/u.test(section.title))).toBe(true);
+});
+
+it('无 h2/h3 时按中文编号标题兜底分节', () => {
+  const filler = '这一段用于凑够正文长度，并说明该编号小节的背景与结论。'.repeat(8);
+  const html = [
+    '<html><head><title>编号分节样例</title></head><body><article>',
+    `<p>${'导语段落。'.repeat(10)}</p>`,
+    '<p>一、总则</p>',
+    `<p>${filler}</p>`,
+    '<p>（一）适用范围</p>',
+    `<p>${filler}</p>`,
+    '<p>二、实施</p>',
+    `<p>${filler}</p>`,
+    '</article></body></html>',
+  ].join('');
+  const source = extractWeb(html, 'https://example.dev/numbered');
+  expect(source.sections.length).toBeGreaterThan(1);
+  expect(source.sections.map((section) => section.title)).toEqual(['一、总则', '（一）适用范围', '二、实施']);
+  expect(source.sections[0]!.start).toBe(0);
+});
+
+it('已有 h2/h3 时不启用编号兜底', () => {
+  const body = '这一段用于凑够正文长度。'.repeat(20);
+  const html = [
+    '<html><head><title>标题优先样例</title></head><body><article>',
+    `<p>${body}</p>`,
+    '<h2>第一节</h2>',
+    `<p>${body}</p>`,
+    '<p>一、普通行</p>',
+    '<h2>第二节</h2>',
+    `<p>${body}</p>`,
+    '<p>二、另一行</p>',
+    '</article></body></html>',
+  ].join('');
+  const source = extractWeb(html, 'https://example.dev/priority');
+  expect(source.sections.map((section) => section.title)).toEqual(['第一节', '第二节']);
+});
