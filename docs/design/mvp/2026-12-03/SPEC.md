@@ -362,19 +362,19 @@ Each rule is a first-match list implemented by one pure function: display rules 
 
 5.7 **Import log.** Steps by mode: link = fetch, extract, classify, distill, verify, lesson; pdf = read, extract, classify, distill, verify, lesson; text = extract, classify, distill, verify, lesson (keys `import.step.*`). A line appears when its step starts, with status `run` and no time; when the step ends it becomes `ok`, `warn` or `err` and shows its duration. Steps after a failure never appear. Details: fetch `import.log.fetch` (`name` = last URL path segment, else the host; `kb` = response size); read `import.log.read`; extract `import.log.extract.web` for web pages, `import.log.extract` otherwise (`chars` = non-whitespace characters, `sections` = source sections found); classify `import.log.classify.qa` or `import.log.classify.article`; distill while running `import.log.distill.running`, then `import.log.distill`; verify `import.log.verify` when every quote passed (`ok`), else `import.log.verify.warn` (`warn`); lesson `import.log.lesson`; failures §5.9. Summary: finished → `import.log.done` (`seconds` = whole run, `cost` = §5.8 cost); failed → `import.log.stopped`.
 
-5.8 **Import form.** IM-OPT-DECK-VALUE options: `import.deck.auto`, then deck names in creation order; selected = the deck of the previous import, else `import.deck.auto` (the classify step then names the deck; an existing deck with the same trimmed, case-insensitive name is reused). IM-OPT-KIND-VALUE options: `import.kind.auto` (selected), `material.qa`, `material.article`. IM-OPT-SIZE-VALUE options: `import.size.small`, `import.size.standard` (selected), `import.size.large` (card targets in plan P0-08; no UI effect). IM-RUN, first match: a run of this source is in progress → `import.run.busy`, `data-busy="true"`, `aria-disabled="true"`; the page shows a finished or failed source and the form still holds its input → `import.run.again`; else `import.run`. IM-RUN is also `aria-disabled="true"` when link mode holds no absolute `http(s)` URL, pdf mode has no file, or text mode holds fewer than 200 non-whitespace characters. Cost = Σ over the run's API calls of (input, output, cache-write and cache-read tokens × the model's prices in `src/lib/distill/pricing.ts`).
+5.8 **Import form.** IM-OPT-DECK-VALUE options: `import.deck.auto`, then deck names in creation order; selected = the deck of the previous import, else `import.deck.auto` (the classify step then names the deck; an existing deck with the same trimmed, case-insensitive name is reused). IM-OPT-KIND-VALUE options: `import.kind.auto` (selected), `material.qa`, `material.article`. IM-OPT-SIZE-VALUE options: `import.size.small`, `import.size.standard` (selected), `import.size.large` (card targets in plan P0-08; no UI effect). IM-RUN, first match: a run of this source is in progress → `import.run.busy`, `data-busy="true"`, `aria-disabled="true"`; the page shows a finished or failed source and the form still holds its input → `import.run.again`; else `import.run`. IM-RUN is also `aria-disabled="true"` when link mode holds no absolute `http(s)` URL, pdf mode has no file, or text mode holds fewer than 200 non-whitespace characters. Cost = Σ over the run's API calls of (OpenAI `prompt_tokens`, `completion_tokens` and `cached_tokens` × the model's prices in `src/lib/distill/pricing.ts`).
 
 5.9 **Failures.** First match decides the reason. The failed step's line gets status `err` and the detail key; IM-ERR-TEXT shows the text key; IM-ERR-SWITCH shows only where the table says yes and the mode is link; the short reason feeds §5.6. A failed run keeps no drafts.
 
 | Reason | When | Step | Log detail | IM-ERR-TEXT | Switch | Short reason |
 |---|---|---|---|---|---|---|
-| `no-key` | `ANTHROPIC_API_KEY` is not set when the run starts (checked before any work) | the mode's first step | `import.log.err.noKey` | `import.error.noKey` | no | `source.reason.noKey` |
+| `no-key` | `OPENAI_API_KEY` is not set when the run starts (checked before any work) | the mode's first step | `import.log.err.noKey` | `import.error.noKey` | no | `source.reason.noKey` |
 | `login` | HTTP 401 or 403 | fetch | `import.log.err.login` | `import.error.login` | yes | `source.reason.login` |
 | `unreachable` | network error, 15-second timeout, or another HTTP status ≥ 400 | fetch | `import.log.err.network`, `import.log.err.timeout` or `import.log.err.http` | `import.error.unreachable` | yes | `source.reason.unreachable` |
 | `too-large` | PDF over 300 pages or 30 MB (OD6) | read | `import.log.err.tooLarge` | `import.error.tooLarge` | no | `source.reason.tooLarge` |
 | `scanned` | PDF text layer under 200 characters | extract | `import.log.err.scanned` | `import.error.scanned` | no | `source.reason.scanned` |
 | `thin` | web page under 200 characters after extraction | extract | `import.log.err.thin` | `import.error.thin` | yes | `source.reason.thin` |
-| `api` | a Claude API call still fails after the SDK's retries | the step that called it | `import.log.err.api` | `import.error.api` | no | `source.reason.api` |
+| `api` | an OpenAI-compatible API call still fails after the SDK's retries | the step that called it | `import.log.err.api` | `import.error.api` | no | `source.reason.api` |
 | `empty` | the distill step returns zero cards (FD12) | distill | `import.log.err.empty` | `import.error.empty` | no | `source.reason.empty` |
 | `unexpected` | anything else | the step that failed | `import.log.err.unexpected` (`name` = error class, never a stack) | `import.error.unexpected` | no | `source.reason.unexpected` |
 
@@ -498,7 +498,7 @@ zh-CN only; there is no other locale and no i18n framework. `src/copy/zh-CN.ts` 
 | `import.log.lesson` | `目录 {{sections}} 节 · 三句话总结` | IM-LOG-DETAIL |
 | `import.log.done` | `完成 · 用时 {{seconds}}s · 本次花费 ${{cost}}` | IM-LOG-SUM |
 | `import.log.stopped` | `已停止 · 没有生成卡片` | IM-LOG-SUM |
-| `import.log.err.noKey` | `缺少 ANTHROPIC_API_KEY` | IM-LOG-DETAIL |
+| `import.log.err.noKey` | `缺少 OPENAI_API_KEY` | IM-LOG-DETAIL |
 | `import.log.err.login` | `HTTP {{status}} · 页面可能需要登录` | IM-LOG-DETAIL |
 | `import.log.err.network` | `连接失败` | IM-LOG-DETAIL |
 | `import.log.err.timeout` | `超时（15 秒）` | IM-LOG-DETAIL |
@@ -509,13 +509,13 @@ zh-CN only; there is no other locale and no i18n framework. `src/copy/zh-CN.ts` 
 | `import.log.err.api` | `API 错误 · {{code}}` | IM-LOG-DETAIL |
 | `import.log.err.empty` | `没有找到可以出题的内容` | IM-LOG-DETAIL |
 | `import.log.err.unexpected` | `意外错误 · {{name}}` | IM-LOG-DETAIL |
-| `import.error.noKey` | `没有生成卡片。还没有配置 Claude API 密钥：在项目根目录的 .env.local 里写入 ANTHROPIC_API_KEY，然后重启应用。` | IM-ERR-TEXT |
+| `import.error.noKey` | `没有生成卡片。还没有配置 OpenAI 兼容密钥：在项目根目录的 .env.local 里写入 OPENAI_API_KEY，然后重启应用。` | IM-ERR-TEXT |
 | `import.error.login` | `没有生成卡片。这个页面可能需要登录：在浏览器里复制正文，改用「粘贴正文」导入。` | IM-ERR-TEXT |
 | `import.error.unreachable` | `没有生成卡片。这个网页打不开：检查链接是否正确，或者在浏览器里复制正文，改用「粘贴正文」导入。` | IM-ERR-TEXT |
 | `import.error.tooLarge` | `没有生成卡片。这份 PDF 超过 300 页或 30 MB，请拆分后再导入。` | IM-ERR-TEXT |
 | `import.error.scanned` | `没有生成卡片。这份 PDF 没有文字层，可能是扫描版；目前只支持文字版 PDF。` | IM-ERR-TEXT |
 | `import.error.thin` | `没有生成卡片。这个页面几乎没有正文，可能要靠脚本才能显示：在浏览器里复制正文，改用「粘贴正文」导入。` | IM-ERR-TEXT |
-| `import.error.api` | `没有生成卡片。Claude API 暂时不可用，请稍后点「重新萃取」再试。` | IM-ERR-TEXT |
+| `import.error.api` | `没有生成卡片。模型接口暂时不可用，请稍后点「重新萃取」再试。` | IM-ERR-TEXT |
 | `import.error.empty` | `没有生成卡片。这份资料里没有找到可以出题的内容。` | IM-ERR-TEXT |
 | `import.error.unexpected` | `没有生成卡片。出现了意外错误，详情在服务器日志里。` | IM-ERR-TEXT |
 | `import.error.switch` | `改用粘贴正文` | IM-ERR-SWITCH |
@@ -685,7 +685,7 @@ Run them against the capture route with the fixture (§11). Text comparisons are
 
 | # | Question | Default |
 |---|---|---|
-| OD1 | Which Claude model runs the model steps (classify, distill, lesson)? | `claude-opus-5-5` for all three: best card quality; the sample import cost $0.31. Alternative: `claude-sonnet-5-5` at half the token price. The id lives in one constant, `src/lib/distill/model.ts`. |
+| OD1 | Which model runs the model steps (classify, distill, lesson)? | An OpenAI-compatible chat-completions endpoint. Default: the local Magpie gateway at `http://127.0.0.1:3425/v1` with model `group/token-plan`; choose with `OPENAI_BASE_URL` and `SHIXI_MODEL`, key from `OPENAI_API_KEY` (a keyless local gateway may use a placeholder such as `local`). The defaults live in `src/lib/distill/model.ts`. |
 | OD2 | Where does the app run, and for whom? | On the user's machine, single user, no login: `npm run build` then `npm start` at `http://localhost:3000`; SQLite at `data/shixi.db`, PDFs under `data/files/`. Accounts and hosting are P2. |
 | OD3 | Do 编辑 (IM-DR-EDIT) and the follow-up chips (AN-FU-CHIP) work in P0? | No: both are built exactly as drawn but inert (B-11). P1-01 designs and builds the edit dialog; P1-02 makes a follow-up chip add a draft. Alternative: pull either into P0 after a canvas round. |
 | OD4 | Scheduling parameters? | A fixed Ebbinghaus ladder: 10 minutes (relearn), 1, 3, 8, 15, 30, 60, 120, 240 and 365 days (cap), with 20 new cards per day. No model-based scheduling. |
