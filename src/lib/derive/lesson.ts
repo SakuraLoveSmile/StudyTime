@@ -6,6 +6,148 @@ import type { CardView, LessonView, MasteryLevel, Where } from '@/lib/view/types
 const MAX_CONTEXT = 60;
 const SENTENCE_END = new Set(['。', '！', '？', '.', '!', '?']);
 
+const IMAGE = /!\[[^\]]*\]\([^)）]*[)）]/gu;
+const LINK = /\[([^\]]*)\]\([^)）]*[)）]/gu;
+const RESIDUAL_IMAGE = /(?:[^\s()]+\.(?:png|jpe?g|gif|webp|svg)|(?:png|jpe?g|gif|webp))[)）]/giu;
+const BLOCKQUOTE = /^\s*>{1,}\s?/gmu;
+const CODE_FENCE = /^[ \t]*(?:```|~~~)[^\n]*$/gmu;
+const HEADING = /^#{1,6}\s*/gmu;
+const UNDERSCORE_EMPHASIS = /(?<!\\)(?<![\p{L}\p{N}_])_{1,2}([^_\n]+?)_{1,2}(?![\p{L}\p{N}_])/gu;
+const EMPHASIS = /(?<!\\)(?:\*\*|~~|`|\*)/gu;
+const ESCAPE = /\\([\\`*_{}\[\]()#+\-.!>])/gu;
+const EDGE_MARKER_LEAD = /^\s*(?:(?:\d+[.)]|[-*+•]|\[\^?\d+\])(?:\s+|$))+/u;
+const EDGE_MARKER_TRAIL = /(?:(?:^|\s)(?:\d+[.)]|[-+•]|\[\^?\d+\])\s*)+$/u;
+
+function normalizeSectionTitle(value: string): string {
+  return value.replace(/^#{1,6}\s*/u, '').replace(/^\s*\d+[.)、]\s*/u, '').trim();
+}
+
+function stripDuplicateTitle(text: string, heading?: string): string {
+  if (!heading) return text;
+  const title = normalizeSectionTitle(heading);
+  if (!title) return text;
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const prefix = new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:\\d+[.)、]\\s*)?${escaped}\\s*[：:，,、]?\\s*`, 'u');
+  let result = text;
+  for (let i = 0; i < 3; i += 1) {
+    const next = result.replace(prefix, '');
+    if (next === result) break;
+    result = next;
+  }
+  return result;
+}
+
+/** Source quotes are displayed as plain text; the stored quote stays verbatim for verification. */
+export function cleanQuoteText(raw: string, heading?: string): string {
+  let text = raw
+    .replace(BLOCKQUOTE, '')
+    .replace(CODE_FENCE, '')
+    .replace(IMAGE, '')
+    .replace(LINK, '$1')
+    .replace(RESIDUAL_IMAGE, ' ')
+    .replace(HEADING, '')
+    .replace(UNDERSCORE_EMPHASIS, '$1')
+    .replace(EMPHASIS, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  text = stripDuplicateTitle(text, heading);
+  text = text
+    .replace(EDGE_MARKER_LEAD, '')
+    .replace(EDGE_MARKER_TRAIL, '')
+    .trim()
+    .replace(ESCAPE, '$1')
+    .trim();
+  return text
+    .replace(/^(?:png|jpe?g|gif|webp)[)）]\s*/iu, '')
+    .replace(/\s*(?:png|jpe?g|gif|webp)[)）]$/iu, '')
+    .trim();
+}
+
+function cleanQuoteAfter(raw: string, heading?: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /^#{1,6}\s*/u.test(trimmed)) return '';
+  const cleaned = cleanQuoteText(trimmed);
+  if (!cleaned) return '';
+  if (heading && cleaned === cleanQuoteText(heading)) return '';
+  return cleanQuoteText(contextAfter(cleaned));
+}
+
+const SCRIPT_BLOCK = /<script\b[^>]*>[\s\S]*?<\/script>/giu;
+const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style>/giu;
+const HTML_COMMENT = /<!--[\s\S]*?-->/gu;
+const HTML_TAG = /<\/?[a-zA-Z][^>]*>/gu;
+
+function sanitizeMarkdownLine(line: string): string {
+  return line
+    .replace(IMAGE, '')
+    .replace(LINK, '$1')
+    .replace(RESIDUAL_IMAGE, ' ')
+    .replace(HTML_TAG, '')
+    .replace(/^#{1,6}\s*/u, '');
+}
+
+function trimMarkdownEdges(text: string): string {
+  return text
+    .replace(/\n+(?:\s*(?:\d+[.)]|[-*+]|\[\^?\d+\])\s*)+$/u, '')
+    .replace(/(?:\s+(?:\d+[.)]|\[\^?\d+\]))+\s*$/u, '')
+    .replace(/^(?:\s*(?:\d+[.)]|[-*+]|\[\^?\d+\])\s*\n)+/u, '')
+    .replace(/^(?:png|jpe?g|gif|webp)[)）]\s*/iu, '')
+    .replace(/\s*(?:png|jpe?g|gif|webp)[)）]$/iu, '')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim();
+}
+
+/**
+ * Sanitized Markdown subset for the source quote block. Structural markers
+ * (emphasis, code, fences, blockquote, lists) stay for the renderer.
+ */
+export function prepareQuoteMarkdown(raw: string, heading?: string): string {
+  const source = raw
+    .replace(SCRIPT_BLOCK, '')
+    .replace(STYLE_BLOCK, '')
+    .replace(HTML_COMMENT, '')
+    .replace(/\r\n?/gu, '\n');
+  let fence: string | null = null;
+  const lines = source.split('\n').map((line) => {
+    const fenceMatch = /^\s*(```|~~~)/u.exec(line);
+    if (fence) {
+      if (fenceMatch && line.trimStart().startsWith(fence)) fence = null;
+      return line.replace(/[ \t]+$/u, '');
+    }
+    if (fenceMatch) {
+      fence = fenceMatch[1]!;
+      return line.replace(/[ \t]+$/u, '');
+    }
+    if (/^(?: {4}|\t)/u.test(line)) return line.replace(/[ \t]+$/u, '');
+    const quote = /^(\s*>+\s?)(.*)$/u.exec(line);
+    if (quote) return `${quote[1]}${sanitizeMarkdownLine(quote[2]!)}`.replace(/[ \t]+$/u, '');
+    const list = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/u.exec(line);
+    if (list) return `${list[1]}${sanitizeMarkdownLine(list[2]!)}`.replace(/[ \t]+$/u, '');
+    return sanitizeMarkdownLine(line).replace(/[ \t]+$/u, '');
+  });
+  return trimMarkdownEdges(stripDuplicateTitle(lines.join('\n'), heading));
+}
+
+function prepareQuoteMarkdownAfter(raw: string, heading?: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /^#{1,6}\s*/u.test(trimmed)) return '';
+  const prepared = prepareQuoteMarkdown(trimmed);
+  if (!prepared) return '';
+  if (heading && cleanQuoteText(prepared) === cleanQuoteText(heading)) return '';
+  return prepared;
+}
+
+/** Markdown-subset parts for SourceQuote; the stored quote remains untouched. */
+export function quoteMarkdownParts(card: CardView) {
+  const heading = card.where.kind === 'section' ? card.where.title : undefined;
+  return {
+    verified: card.quote.verified,
+    before: card.quote.verified ? prepareQuoteMarkdown(card.quote.before) : '',
+    text: prepareQuoteMarkdown(card.quote.text, heading),
+    after: card.quote.verified ? prepareQuoteMarkdownAfter(card.quote.after, heading) : '',
+  };
+}
+
 export function lessonCrumb(view: LessonView): string {
   return t('lesson.crumb', { deck: view.deck });
 }
@@ -92,9 +234,11 @@ function contextAfter(text: string): string {
 export function quoteParts(card: CardView) {
   return {
     verified: card.quote.verified,
-    before: card.quote.verified ? contextBefore(card.quote.before) : '',
-    text: card.quote.text,
-    after: card.quote.verified ? contextAfter(card.quote.after) : '',
+    before: card.quote.verified ? cleanQuoteText(contextBefore(cleanQuoteText(card.quote.before))) : '',
+    text: cleanQuoteText(card.quote.text, card.where.kind === 'section' ? card.where.title : undefined),
+    after: card.quote.verified
+      ? cleanQuoteAfter(card.quote.after, card.where.kind === 'section' ? card.where.title : undefined)
+      : '',
   };
 }
 

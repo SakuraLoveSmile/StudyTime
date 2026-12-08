@@ -39,6 +39,23 @@ it('5.13 keeps a partial sentence when the window has no sentence end', () => {
   expect(quoteContext(text, start, start + 2)).toEqual({ before: '前面没有标点的很长一段话', after: '后面也没有标点' });
 });
 
+it('5.13 stops context at section headings and trims edge list/footnote markers', () => {
+  const text = '## 上一节\n旧内容。\n\n## 本节\n远句。近句。引用句。后句。\n\n## 下一节\n新内容。';
+  const start = text.indexOf('引用句');
+  const quote = '引用句。';
+  const context = quoteContext(text, start, start + quote.length, {
+    sectionStarts: [0, text.indexOf('## 本节'), text.indexOf('## 下一节')],
+  });
+  expect(context.before).toBe('近句。');
+  expect(context.after).toBe('后句。');
+});
+
+it('5.13 hides heading-only after tails and skips pure markers', () => {
+  expect(quoteContext('引用句。\n### [除…]\n2.', 0, '引用句。'.length).after).toBe('');
+  expect(quoteContext('引用句。 2.', 0, '引用句。'.length).after).toBe('');
+  expect(quoteContext('1. 前文。引用句。', 6, 9).before).toBe('前文。');
+});
+
 it('5.12 builds the origin for a web page, a PDF and pasted text', () => {
   expect(webOrigin('https://www.example.dev/redis-interview-30/?from=share#top')).toBe('example.dev/redis-interview-30');
   expect(webOrigin('http://example.dev/a/b/')).toBe('example.dev/a/b');

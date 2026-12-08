@@ -115,6 +115,25 @@ export function findQuote(text: string, quote: string): QuoteMatch {
 }
 
 export interface QuoteContext { before: string; after: string }
+export interface QuoteContextOptions { sectionStarts?: number[] }
+
+const EDGE_MARKER_LEAD = /^\s*(?:(?:\d+[.)]|[-*+•]|\[\^?\d+\])(?:\s+|$))+/u;
+const EDGE_MARKER_TRAIL = /(?:(?:^|\s)(?:\d+[.)]|[-+•]|\[\^?\d+\])\s*)+$/u;
+
+function trimQuoteEdges(text: string): string {
+  return text.replace(EDGE_MARKER_LEAD, '').replace(EDGE_MARKER_TRAIL, '').trim();
+}
+
+function firstHeadingStart(text: string): number {
+  const match = /^#{1,6}\s*/gmu.exec(text);
+  return match ? match.index : -1;
+}
+
+function lastHeadingEnd(text: string): number {
+  let end = -1;
+  for (const match of text.matchAll(/^#{1,6}\s*/gmu)) end = (match.index ?? 0) + match[0].length;
+  return end;
+}
 
 function lastSentenceEnd(text: string): number {
   let found = -1;
@@ -136,14 +155,29 @@ function firstSentenceEnd(text: string): number {
 
 /**
  * 引用前后各取 60 字；窗口外侧的半句按句末标点切掉，只留完整句子（SPEC §5.13）。
+ * 节边界/ Markdown 标题处截断；边缘纯脚注/列表标记修剪。
  */
-export function quoteContext(text: string, start: number, end: number): QuoteContext {
-  const beforeWindow = text.slice(Math.max(0, start - CONTEXT_CHARS), Math.max(0, start));
-  const cutIn = firstSentenceEnd(beforeWindow);
-  const before = (cutIn >= 0 ? beforeWindow.slice(cutIn + 1) : beforeWindow).trimStart();
-  const afterWindow = text.slice(end, end + CONTEXT_CHARS);
-  const cutOut = lastSentenceEnd(afterWindow);
-  const after = (cutOut >= 0 ? afterWindow.slice(0, cutOut + 1) : afterWindow).trimEnd();
+export function quoteContext(
+  text: string,
+  start: number,
+  end: number,
+  options: QuoteContextOptions = {},
+): QuoteContext {
+  const starts = (options.sectionStarts ?? [])
+    .filter((value) => Number.isFinite(value))
+    .sort((a, b) => a - b);
+  const currentStart = starts.filter((value) => value <= start).at(-1) ?? 0;
+  const nextStart = starts.find((value) => value > end) ?? text.length;
+  const beforeWindow = text.slice(Math.max(0, start - CONTEXT_CHARS, currentStart), Math.max(0, start));
+  const afterWindow = text.slice(end, Math.min(text.length, end + CONTEXT_CHARS, nextStart));
+  const beforeHeadingEnd = lastHeadingEnd(beforeWindow);
+  const beforeBody = beforeHeadingEnd >= 0 ? beforeWindow.slice(beforeHeadingEnd) : beforeWindow;
+  const cutIn = firstSentenceEnd(beforeBody);
+  const before = trimQuoteEdges((cutIn >= 0 ? beforeBody.slice(cutIn + 1) : beforeBody).trimStart());
+  const afterHeadingStart = firstHeadingStart(afterWindow);
+  const afterBody = afterHeadingStart >= 0 ? afterWindow.slice(0, afterHeadingStart) : afterWindow;
+  const cutOut = lastSentenceEnd(afterBody);
+  const after = trimQuoteEdges((cutOut >= 0 ? afterBody.slice(0, cutOut + 1) : afterBody).trimEnd());
   return { before, after };
 }
 

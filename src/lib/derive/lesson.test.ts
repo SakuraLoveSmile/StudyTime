@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { fixtureView } from '@/lib/view/fixture';
-import { difficultyDots, lessonCrumb, lessonSource, quoteLink, quoteParts, quoteMeta, sourceButtonText, whereText } from './lesson';
+import { cleanQuoteText, difficultyDots, lessonCrumb, lessonSource, quoteLink, quoteParts, quoteMeta, sourceButtonText, whereText } from './lesson';
 
 const view = fixtureView('lesson-read').lesson!;
 const card = view.sections[0].cards[0];
@@ -31,4 +31,34 @@ it('B-17 links verified quotes, plain web sources and local PDF pages', () => {
   expect(quoteMeta(unverified)).toContain('引用未通过校验');
   expect(quoteLink({ ...view, kind: 'text' }, card)).toBeUndefined();
   expect(quoteLink({ ...view, sourceId: 'a/b', kind: 'pdf' }, { ...card, where: { kind: 'page', page: 2 } })).toEqual({ href: '/files/a%2Fb.pdf#page=2', label: '在 PDF 中打开第 2 页' });
+});
+it('S-21 renders source quotes as plain text and hides heading-only after', () => {
+  const bad = {
+    ...card.quote,
+    text: 'png）**Redis** 是 [内存数据库](https://example.com/a.png)，支持持久化。',
+    before: '![图](https://example.com/b.png）**更早句**。**上一句**',
+    after: '### [除…]\n2.',
+    verified: true,
+  };
+  expect(quoteParts({ ...card, quote: bad })).toEqual({
+    verified: true,
+    before: '上一句',
+    text: 'Redis 是 内存数据库，支持持久化。',
+    after: '',
+  });
+});
+it('S-21 trims edge list/footnote markers and cleans heading/emphasis markers', () => {
+  expect(cleanQuoteText('上一句。 2.')).toBe('上一句。');
+  expect(cleanQuoteText('1. **下一句**。')).toBe('下一句。');
+  expect(cleanQuoteText('### 小标题')).toBe('小标题');
+});
+it('S-21 removes block quotes, code fences, underscores and duplicate section titles', () => {
+  expect(cleanQuoteText('>>ANDROID_ 平台', '编译平台调整')).toBe('ANDROID_ 平台');
+  expect(cleanQuoteText('编译平台调整编译平台调整：编辑 _build_config.yml 的 ANDROID_ 配置', '编译平台调整'))
+    .toBe('编辑 _build_config.yml 的 ANDROID_ 配置');
+  expect(cleanQuoteText('```bash\n# Windows x86_64\nflutter build --release\n```'))
+    .toBe('Windows x86_64 flutter build --release');
+  expect(cleanQuoteText('_强调_ 和 __重点__，保留 _build_config.yml 与 ANDROID_'))
+    .toBe('强调 和 重点，保留 _build_config.yml 与 ANDROID_');
+  expect(cleanQuoteText('\\*字面星号\\* 和 _强调_')).toBe('*字面星号* 和 强调');
 });
