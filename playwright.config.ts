@@ -1,5 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
+// Keep the fake model slow enough for the background-run tests to observe
+// the running state; callers can override the value explicitly.
+process.env.SHIXI_FAKE_MODEL_DELAY_MS ??= '400';
+
 export const portBase = Number(process.env.SHIXI_PORT_BASE ?? 3100);
 const host = 'http://127.0.0.1';
 export const browserSettings = {
