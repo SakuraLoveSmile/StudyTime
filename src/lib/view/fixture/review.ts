@@ -15,7 +15,7 @@ export function reviewFixture(state: string): ReviewView {
   const raw = data.cards[value.card as keyof typeof data.cards];
   const question: ReviewView = {
     phase: 'question', index: value.index, total: value.total,
-    card: { ...cardFixture(value.card), deck: raw.deck, section: raw.sec, sourceTitle: data.lesson.title },
+    card: { ...cardFixture(value.card), sourceId: data.lesson.title, deck: raw.deck, section: raw.sec, sourceTitle: data.lesson.title },
   };
   if (state === 'review-question') return question;
   const [again, hard, good, easy] = value.intervals.map(interval);

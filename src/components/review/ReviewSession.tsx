@@ -3,10 +3,14 @@
 import { useEffect } from 'react';
 import { ratings } from '@/lib/derive/review';
 import { ReviewScreen } from './ReviewScreen';
+import type { FollowupActionResult } from '@/lib/followup/types';
 import { useReviewSession, type ReviewSessionProps } from './useReviewSession';
 
-export function ReviewSession(props: ReviewSessionProps) {
-  const session = useReviewSession(props);
+export function ReviewSession(props: ReviewSessionProps & {
+  onGenerateFollowup?: (sourceId: string, cardId: string, question: string) => Promise<FollowupActionResult>;
+}) {
+  const { onGenerateFollowup, ...sessionProps } = props;
+  const session = useReviewSession(sessionProps);
   const { view, onReveal, onRate } = session;
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -28,5 +32,5 @@ export function ReviewSession(props: ReviewSessionProps) {
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [view.phase, onReveal, onRate]);
-  return <ReviewScreen {...session} />;
+  return <ReviewScreen {...session} onGenerateFollowup={onGenerateFollowup} />;
 }

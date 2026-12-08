@@ -142,6 +142,7 @@ describe('pipeline success', () => {
       requiresKey: false,
       classify: (input) => inner.classify(input),
       distill: (input) => inner.distill(input),
+      followup: (input) => inner.followup(input),
       lesson: async () => ({
         data: { summary: ['自定总结一', '自定总结二', '自定总结三'], sections: [] },
         usage: ZERO_USAGE,
@@ -186,6 +187,7 @@ describe('pipeline failures map SPEC 5.9 reasons', () => {
         requiresKey: true,
         classify: async () => { throw new Error('should not call'); },
         distill: async () => { throw new Error('should not call'); },
+        followup: async () => { throw new Error('should not call'); },
         lesson: async () => { throw new Error('should not call'); },
       };
       await executePipeline(row.id, run.id, base, { db, client: never });
@@ -275,6 +277,7 @@ describe('pipeline failures map SPEC 5.9 reasons', () => {
       requiresKey: false,
       classify: async () => { throw new Error('boom'); },
       distill: async () => { throw new Error('boom'); },
+      followup: async () => { throw new Error('boom'); },
       lesson: async () => { throw new Error('boom'); },
     };
     await executePipeline(row.id, run.id, base, { db, client: broken });

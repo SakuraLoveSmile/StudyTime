@@ -35,5 +35,18 @@
 .body { min-width: 0; overflow-wrap: anywhere; }
 .question { font-size: var(--sx-text-base); line-height: 1.5; font-weight: 600; }
 .quote { display: block; padding-left: 8px; margin-top: 4px; border-left: 2px solid var(--sx-hl); }
+.followup {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  padding: 1px 7px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  margin-right: 6px;
+  white-space: nowrap;
+}
 .row[data-verified=false] .quote { color: var(--sx-bad); border-left-color: var(--sx-bad); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { nonWhitespaceChars } from '@/lib/ingest/normalize';
 import type { FailReason, LogLine, Material, Where } from '@/lib/view/types';
 import { getDb, nowIso, type Db } from './client';
@@ -236,6 +236,7 @@ export function insertDrafts(sourceId: string, drafts: NewDraft[], db: Db = getD
     status: 'pending',
     createdAt,
     editedAt: null,
+    followupKey: null,
     adoptedAt: null,
     due: null,
     stability: null,
@@ -250,6 +251,80 @@ export function insertDrafts(sourceId: string, drafts: NewDraft[], db: Db = getD
   }));
   db.insert(cards).values(rows).run();
   return rows;
+}
+
+export function getCard(id: string, db: Db = getDb()): Card | null {
+  return db.select().from(cards).where(eq(cards.id, id)).get() ?? null;
+}
+
+/** Active (pending or adopted) card for a follow-up key; discarded rows do not block regeneration. */
+export function getFollowupCard(sourceId: string, followupKeyValue: string, db: Db = getDb()): Card | null {
+  return db
+    .select()
+    .from(cards)
+    .where(and(
+      eq(cards.sourceId, sourceId),
+      eq(cards.followupKey, followupKeyValue),
+      ne(cards.status, 'discarded'),
+    ))
+    .get() ?? null;
+}
+
+export interface NewFollowupDraft extends NewDraft {
+  followupKey: string;
+}
+
+/** Insert one follow-up draft at the end of the source and put the source back into review, atomically. */
+export function insertFollowupDraft(sourceId: string, draft: NewFollowupDraft, db: Db = getDb()): Card {
+  return db.transaction((tx) => {
+    const max = tx
+      .select({ idx: sql<number>`max(${cards.idx})` })
+      .from(cards)
+      .where(eq(cards.sourceId, sourceId))
+      .get();
+    const row: Card = {
+      id: randomUUID(),
+      sourceId,
+      lessonSectionId: draft.lessonSectionId ?? null,
+      idx: (max?.idx ?? 0) + 1,
+      q: draft.q,
+      one: draft.one,
+      pts: draft.pts,
+      deep: draft.deep,
+      followups: draft.followups,
+      difficulty: draft.difficulty,
+      kind: draft.kind,
+      quote: draft.quote,
+      quoteBefore: draft.quoteBefore ?? '',
+      quoteAfter: draft.quoteAfter ?? '',
+      quoteVerified: draft.quoteVerified,
+      whereKind: draft.where.kind,
+      whereN: draft.where.kind === 'section' ? draft.where.n : null,
+      whereTitle: draft.where.kind === 'section' ? draft.where.title : null,
+      wherePage: draft.where.kind === 'page' ? draft.where.page : null,
+      status: 'pending',
+      createdAt: nowIso(),
+      editedAt: null,
+      followupKey: draft.followupKey,
+      adoptedAt: null,
+      due: null,
+      stability: null,
+      difficultyFsrs: null,
+      elapsedDays: null,
+      scheduledDays: null,
+      learningSteps: null,
+      reps: null,
+      lapses: null,
+      state: null,
+      lastReview: null,
+    };
+    tx.insert(cards).values(row).run();
+    tx.update(sources)
+      .set({ status: 'review', failReason: null })
+      .where(eq(sources.id, sourceId))
+      .run();
+    return row;
+  });
 }
 
 export function discardPendingDrafts(sourceId: string, db: Db = getDb()): number {

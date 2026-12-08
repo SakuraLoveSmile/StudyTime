@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { KeyCap } from '@/components/ui/KeyCap';
 import { t } from '@/copy/zh-CN';
 import { reviewSource, type Rating } from '@/lib/derive/review';
+import type { FollowupChipView, FollowupActionResult } from '@/lib/followup/types';
 import type { ReviewView } from '@/lib/view/types';
 import { DoneCard } from './DoneCard';
 import { EmptyCard } from './EmptyCard';
@@ -18,9 +19,11 @@ interface Props {
   onType?(text: string): void;
   onReveal?(): void;
   onRate?(rating: Rating): void;
+  onGenerateFollowup?(sourceId: string, cardId: string, question: string): Promise<FollowupActionResult>;
+  onFollowupStateChange?(cardId: string, index: number, chip: FollowupChipView): void;
 }
 
-export function ReviewScreen({ view, onType, onReveal, onRate }: Props) {
+export function ReviewScreen({ view, onType, onReveal, onRate, onGenerateFollowup, onFollowupStateChange }: Props) {
   const inputId = useId();
   const { phase, card, typed = '', index, total, intervals } = view;
   const revealed = phase === 'answer';
@@ -36,7 +39,8 @@ export function ReviewScreen({ view, onType, onReveal, onRate }: Props) {
             <span className={styles.small} data-testid="rv-mine-label">{t('review.mine')}</span>
             <span className={styles.echo} data-testid="rv-mine-text">{typed}</span>
           </div>}
-          <AnswerBlock key={card.id} card={card} />
+          <AnswerBlock key={card.id} card={card} sourceId={card.sourceId}
+            onGenerate={onGenerateFollowup} onStateChange={onFollowupStateChange} />
           <span className={styles.small} data-testid="rv-src">{reviewSource(card)}</span>
         </> : <>
           <label className={styles.small} htmlFor={inputId} data-testid="rv-input-label">{t('review.input.label')}</label>

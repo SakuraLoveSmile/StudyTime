@@ -1,3 +1,5 @@
+import type { FollowupChipView } from '@/lib/followup/types';
+
 export type ISODate = string;            // 本地日期 YYYY-MM-DD
 export type ISODateTime = string;        // 本地时间 ISO 8601
 export type Screen = 'today' | 'import' | 'library' | 'lesson' | 'review';
@@ -7,7 +9,7 @@ export type FailReason = 'noKey' | 'login' | 'unreachable' | 'tooLarge' | 'scann
 export type Material = 'qa' | 'article';
 export type MasteryLevel = 0 | 1 | 2;
 export type ImportMode = 'link' | 'pdf' | 'text';
-export type Step = 'fetch' | 'read' | 'extract' | 'classify' | 'distill' | 'verify' | 'lesson';
+export type Step = 'fetch' | 'read' | 'extract' | 'classify' | 'distill' | 'followup' | 'verify' | 'lesson';
 
 export interface ShellView { screen: Screen; due: number }
 
@@ -29,7 +31,7 @@ export interface TodayView {
 export interface LogLine { step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number }
 export interface DraftRow {
   id: string; q: string; a: string; quote: string; verified: boolean;
-  one?: string; pts?: string[]; deep?: string;
+  one?: string; pts?: string[]; deep?: string; followup?: boolean;
 }
 /** Raw edit-dialog values; quotas are enforced by the server action. */
 export interface DraftEditValues { q: string; one: string; ptsText: string; deep: string; quote: string }
@@ -52,6 +54,7 @@ export interface LibraryView { sourceCount: number; groups: { deck: DeckSummary;
 export type Where = { kind: 'section'; n: number; title: string } | { kind: 'page'; page: number };
 export interface CardView {
   id: string; q: string; one: string; pts: string[]; deep: string; followups: string[];
+  followupStates?: FollowupChipView[];
   difficulty: 1 | 2 | 3; level: MasteryLevel; where: Where;
   quote: { before: string; text: string; after: string; verified: boolean };
 }
@@ -63,7 +66,7 @@ export interface LessonView {
   sections: { id: string; title: string; count: number; cards: CardView[] }[];
 }
 
-export interface ReviewCard extends CardView { deck: string; section: string; sourceTitle: string }
+export interface ReviewCard extends CardView { sourceId: string; deck: string; section: string; sourceTitle: string }
 export interface ReviewView {
   phase: 'question' | 'answer' | 'done' | 'empty';
   index?: number; total?: number; card?: ReviewCard; typed?: string;

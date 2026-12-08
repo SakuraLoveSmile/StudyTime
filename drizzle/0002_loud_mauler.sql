@@ -1,0 +1,2 @@
+ALTER TABLE `cards` ADD `followup_key` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `cards_followup_key_idx` ON `cards` (`source_id`,`followup_key`) WHERE "cards"."followup_key" is not null and "cards"."status" <> 'discarded';

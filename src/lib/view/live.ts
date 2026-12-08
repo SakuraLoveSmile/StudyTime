@@ -2,6 +2,8 @@ import { inArray } from 'drizzle-orm';
 import { getDb, type Db } from '@/lib/db/client';
 import { getLesson, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
 import { cards, decks, lessonSections, reviews } from '@/lib/db/schema';
+import { followupKey } from '@/lib/followup/key';
+import type { FollowupChipView } from '@/lib/followup/types';
 import type { Card } from '@/lib/db/schema';
 import type {
   CardView,
@@ -65,7 +67,25 @@ function sourceSummary(row: ReturnType<typeof listSources>[number]): SourceSumma
   };
 }
 
-function cardView(row: Card, level = masteryLevel(row)): CardView {
+function activeFollowupStates(rows: Card[]): Map<string, Card['status']> {
+  const active = new Map<string, Card['status']>();
+  for (const row of rows) {
+    if (row.followupKey && (row.status === 'pending' || row.status === 'adopted')) {
+      active.set(`${row.sourceId}\u0000${row.followupKey}`, row.status);
+    }
+  }
+  return active;
+}
+
+function followupStatesFor(row: Card, active: Map<string, Card['status']>): FollowupChipView[] | undefined {
+  if (row.followups.length === 0) return undefined;
+  return row.followups.map((question) => {
+    const status = active.get(`${row.sourceId}\u0000${followupKey(row.id, question)}`);
+    return { state: status === 'pending' ? 'added' : status === 'adopted' ? 'generated' : 'idle' };
+  });
+}
+
+function cardView(row: Card, level = masteryLevel(row), followupStates?: FollowupChipView[]): CardView {
   const where: Where = row.whereKind === 'page'
     ? { kind: 'page', page: row.wherePage ?? 1 }
     : { kind: 'section', n: row.whereN ?? 1, title: row.whereTitle ?? '' };
@@ -76,6 +96,7 @@ function cardView(row: Card, level = masteryLevel(row)): CardView {
     pts: row.pts,
     deep: row.deep,
     followups: row.followups,
+    ...(followupStates ? { followupStates } : {}),
     difficulty: row.difficulty as CardView['difficulty'],
     level,
     where,
@@ -170,6 +191,7 @@ export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db =
     bucket.push(card);
     bySection.set(card.lessonSectionId, bucket);
   }
+  const active = activeFollowupStates(cardRows);
   const sections = sectionRows
     .map((section) => {
       const own = (bySection.get(section.id) ?? []).toSorted((a, b) => a.idx - b.idx);
@@ -177,7 +199,7 @@ export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db =
         id: section.id,
         title: section.title,
         count: own.length,
-        cards: own.map((card) => cardView(card)),
+        cards: own.map((card) => cardView(card, masteryLevel(card), followupStatesFor(card, active))),
       };
     })
     .filter((section) => section.cards.length > 0);
@@ -247,6 +269,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
   );
 
   const byId = new Map(cardRows.map((card) => [card.id, card]));
+  const active = activeFollowupStates(cardRows);
   const cardsOut: ReviewCard[] = [];
   const srs: ReviewQueueResult['srs'] = {};
   for (const queued of queue) {
@@ -256,7 +279,8 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     const deck = source?.deckId ? deckById.get(source.deckId) : undefined;
     const section = card.lessonSectionId ? sectionById.get(card.lessonSectionId) : undefined;
     cardsOut.push({
-      ...cardView(card),
+      ...cardView(card, masteryLevel(card), followupStatesFor(card, active)),
+      sourceId: card.sourceId,
       deck: deck?.name ?? '',
       section: section?.title ?? card.whereTitle ?? '',
       sourceTitle: source?.title ?? '',

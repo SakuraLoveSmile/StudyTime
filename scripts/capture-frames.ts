@@ -53,8 +53,11 @@ async function capture(browser: Browser, frame: Frame) {
     const path = join(output, frame.file);
     // The draft-edit dialog locks the page scroll, so its frames are compared at viewport size.
     if (frame.state.startsWith('import-edit')) {
-      // The dialog focuses ED-Q on open; frames do not draw focus (SPEC §3), so drop it for the shot only.
+      // Wait for hydration/focus, then drop focus for the shot only; frames do not draw focus (SPEC §3).
+      await page.getByTestId('ed-dialog').waitFor({ state: 'visible' });
+      await page.waitForTimeout(50);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.waitForTimeout(20);
       await page.screenshot({ path });
     } else if (values['chrome-system']) {
       // Match the design tool's force-DPR rendering and integer content height. The app's 1.5px

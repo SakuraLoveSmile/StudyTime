@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { Intervals, Rating } from '@/lib/derive/review';
+import type { FollowupChipView } from '@/lib/followup/types';
 import type { ReviewCard, ReviewView } from '@/lib/view/types';
 
 export interface ReviewSessionProps {
@@ -53,9 +54,16 @@ export function useReviewSession({ queue, preview, rate, nextDue }: ReviewSessio
     setTyped('');
   }
 
+  function updateFollowup(cardId: string, index: number, chip: FollowupChipView) {
+    setCards(previous => previous.map(item => item.id !== cardId ? item : {
+      ...item,
+      followupStates: item.followups.map((_, at) => at === index ? chip : item.followupStates?.[at] ?? { state: 'idle' }),
+    }));
+  }
+
   let view: ReviewView;
   if (done) view = { phase: 'done', done };
   else if (!card) view = { phase: 'empty', nextDue };
   else view = { phase: intervals ? 'answer' : 'question', index: position + 1, total: cards.length, card, typed, intervals };
-  return { view, onType: setTyped, onReveal: reveal, onRate: submitRating };
+  return { view, onType: setTyped, onReveal: reveal, onRate: submitRating, onFollowupStateChange: updateFollowup };
 }

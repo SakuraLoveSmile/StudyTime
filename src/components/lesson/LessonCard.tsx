@@ -21,7 +21,7 @@ export function LessonCard({ card, view, initialOpen }: { card: CardView; view: 
       </span>
     </button>
     {state !== 'unopened' && <div className={styles.body} hidden={!open} data-testid="ls-card-body">
-      <AnswerBlock card={card} initialTab={initialOpen?.tab} />
+      <AnswerBlock card={card} sourceId={view.sourceId} initialTab={initialOpen?.tab} />
       <button type="button" className={styles.source} aria-expanded={sourceOpen} data-testid="ls-srcbtn"
         data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen)}</button>
       {sourceOpen && <SourceQuote card={card} view={view} />}

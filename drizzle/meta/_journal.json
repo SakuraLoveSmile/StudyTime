@@ -15,6 +15,13 @@
       "when": 1796701276784,
       "tag": "0001_confused_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796712015740,
+      "tag": "0002_loud_mauler",
+      "breakpoints": true
     }
   ]
 }

@@ -55,12 +55,13 @@ export function DraftsReview({
       <strong data-testid="im-dr-title">{t('import.drafts.title', { count: formatInt(total) })}</strong>
       <span className={styles.hint} data-testid="im-dr-hint">{t('import.drafts.hint')}</span>
     </div>
-    {rows.map(row => <div key={row.id} className={styles.row} data-testid="im-dr-row" data-verified={row.verified}>
+    {rows.map(row => <div key={row.id} className={styles.row} data-testid="im-dr-row" data-verified={row.verified}
+      data-followup={row.followup ? 'true' : undefined}>
       <button type="button" role="checkbox" aria-label={row.q} aria-checked={checked.has(row.id)}
         className={styles.check} data-testid="im-dr-check" data-checked={checked.has(row.id)}
         onClick={() => setOverrides(previous => new Map(previous).set(row.id, !(previous.get(row.id) ?? row.verified)))} />
       <div className={styles.body}>
-        <span className={styles.question} data-testid="im-dr-q">{row.q}</span><br />
+        <span className={styles.question} data-testid="im-dr-q">{row.followup && <span className={styles.followup} data-testid="fu-mark">{t('import.drafts.followup')}</span>}{row.q}</span><br />
         <span className={styles.answer} data-testid="im-dr-a">{row.a}</span>
         <span className={styles.quote} data-testid="im-dr-quote">{row.quotePrefix}{row.quote}</span>
       </div>

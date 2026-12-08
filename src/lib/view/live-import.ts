@@ -80,6 +80,7 @@ export function getImportView(sourceId?: string | null, db: Db = getDb()): Impor
         deep: card.deep,
         quote: card.quote,
         verified: card.quoteVerified,
+        followup: card.followupKey !== null,
       })),
     };
   }

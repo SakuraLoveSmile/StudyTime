@@ -20,7 +20,17 @@ it('matches every copy key and literal space in SPEC §6.1', () => {
     'import.drafts.edit.save': '保存',
     'import.drafts.edit.saveFailed': '保存失败，请重试',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...expected, ...p1 });
+  const p2 = {
+    'followup.generating': '生成中…',
+    'followup.added': '已加入待审区',
+    'followup.generated': '已生成',
+    'followup.failed': '生成失败：{{reason}} · 重试',
+    'followup.reason.network': '网络错误',
+    'import.step.followup': '萃取单题',
+    'import.log.followup': '1 张（追问）',
+    'import.drafts.followup': '追问',
+  };
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...expected, ...p1, ...p2 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

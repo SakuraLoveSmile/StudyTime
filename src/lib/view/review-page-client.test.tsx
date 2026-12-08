@@ -9,6 +9,7 @@ vi.mock('@/app/actions/review', () => ({ rate: vi.fn() }));
 const now = new Date(2026, 11, 6, 9);
 
 const card: ReviewCard = {
+  sourceId: 'source-1',
   id: 'card-1',
   q: 'What is Redis persistence?',
   one: 'RDB and AOF.',

@@ -73,7 +73,7 @@ for (const direct of [true,false]) {
     }
   });
 }
-it('B-11 B-14 keeps tab and quote state independently across keyboard collapses', async () => {
+it('B-14 keeps tab and quote state independently across keyboard collapses', async () => {
   const user = userEvent.setup();
   mount('read');
   const [first, second] = all('ls-card-head');
@@ -87,8 +87,6 @@ it('B-11 B-14 keeps tab and quote state independently across keyboard collapses'
   await user.keyboard('{ArrowRight}');
   expect(screen.getByRole('tab',{ selected: true })).toHaveAttribute('data-tab','pts');
   await user.click(by('ls-srcbtn'));
-  expect(all('an-fu-chip')[0]).toHaveAttribute('aria-disabled','true');
-  await user.click(all('an-fu-chip')[0]);
   expect(by('an-pane')).toHaveAttribute('data-pane','pts');
   await user.click(second);
   const cards = all('ls-card');

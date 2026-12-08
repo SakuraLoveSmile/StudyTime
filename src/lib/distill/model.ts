@@ -7,6 +7,7 @@ export const MAX_TOKENS = {
   classify: 2000,
   lesson: 4000,
   distill: 16000,
+  followup: 4000,
 } as const;
 
 export function baseUrl(): string {

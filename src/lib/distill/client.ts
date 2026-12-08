@@ -16,19 +16,23 @@ import { addUsage, ZERO_USAGE, type TokenUsage } from './pricing';
 import {
   SYSTEM_CLASSIFY,
   SYSTEM_DISTILL,
+  SYSTEM_FOLLOWUP,
   SYSTEM_LESSON,
   classifyUser,
   distillPrefix,
   distillUser,
+  followupUser,
   lessonUser,
   type PromptSection,
 } from './prompts';
 import {
   classifySchema,
   distillSchema,
+  followupSchema,
   lessonSchema,
   type ClassifyOutput,
   type DistillOutput,
+  type FollowupOutput,
   type LessonOutput,
 } from './schemas';
 
@@ -86,6 +90,13 @@ export interface DistillInput {
   target: number;
 }
 
+export interface FollowupInput {
+  question: string;
+  title: string;
+  sectionTitle: string;
+  text: string;
+}
+
 export interface LessonInput {
   title: string;
   sections: PromptSection[];
@@ -98,6 +109,7 @@ export interface ModelClient {
   readonly requiresKey: boolean;
   classify(input: ClassifyInput): Promise<ModelResult<ClassifyOutput>>;
   distill(input: DistillInput): Promise<ModelResult<DistillOutput>>;
+  followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>>;
   lesson(input: LessonInput): Promise<ModelResult<LessonOutput>>;
 }
 
@@ -131,6 +143,18 @@ export function distillRequest(input: DistillInput): ChatCompletionCreateParamsS
       },
     ],
     response_format: zodResponseFormat(distillSchema, 'distill_output'),
+  };
+}
+
+export function followupRequest(input: FollowupInput): ChatCompletionCreateParamsNonStreaming {
+  return {
+    model: modelId(),
+    max_tokens: MAX_TOKENS.followup,
+    messages: [
+      { role: 'system', content: SYSTEM_FOLLOWUP },
+      { role: 'user', content: followupUser(input.question, input.sectionTitle, input.text) },
+    ],
+    response_format: zodResponseFormat(followupSchema, 'followup_output'),
   };
 }
 
@@ -215,6 +239,10 @@ export class OpenAIModelClient implements ModelClient {
 
   async distill(input: DistillInput): Promise<ModelResult<DistillOutput>> {
     return this.request(distillSchema, distillRequest(input), true);
+  }
+
+  async followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>> {
+    return this.request(followupSchema, followupRequest(input), false);
   }
 
   async lesson(input: LessonInput): Promise<ModelResult<LessonOutput>> {
@@ -318,8 +346,9 @@ export interface FakeModelOptions {
   fixtureDir?: string;
   classifyFixture?: 'classify-qa' | 'classify-article';
   distillFixture?: 'distill-qa' | 'distill-article' | 'distill-empty' | 'distill-mismatch';
+  followupFixture?: 'followup';
   keepQuotes?: boolean;
-  failOn?: 'classify' | 'distill' | 'lesson';
+  failOn?: 'classify' | 'distill' | 'followup' | 'lesson';
   failCode?: string;
 }
 
@@ -337,7 +366,7 @@ export class FakeModelClient implements ModelClient {
     return JSON.parse(readFileSync(join(this.dir, `${name}.json`), 'utf8')) as T;
   }
 
-  private fail(step: 'classify' | 'distill' | 'lesson'): void {
+  private fail(step: 'classify' | 'distill' | 'followup' | 'lesson'): void {
     if (this.options.failOn === step) throw new ModelApiError(this.options.failCode ?? 'overloaded_error');
   }
 
@@ -369,6 +398,14 @@ export class FakeModelClient implements ModelClient {
       sectionIdx: input.sectionIdx,
     }));
     return { data: { cards }, usage: this.usage(input.chunk.length + 500, 300 + cards.length * 80) };
+  }
+
+  async followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>> {
+    await this.wait();
+    this.fail('followup');
+    const fixture = this.options.followupFixture ?? 'followup';
+    const data = this.read<FollowupOutput>(fixture);
+    return { data, usage: this.usage(input.text.length + 300, 220) };
   }
 
   async lesson(input: LessonInput): Promise<ModelResult<LessonOutput>> {

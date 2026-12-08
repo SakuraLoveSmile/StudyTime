@@ -1,4 +1,5 @@
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { LogLine, Material } from '@/lib/view/types';
 
 export type SourceKind = 'web' | 'pdf' | 'text';
@@ -133,6 +134,7 @@ export const cards = sqliteTable(
     status: text('status', { enum: ['pending', 'adopted', 'discarded'] }).notNull(),
     createdAt: text('created_at').notNull(),
     editedAt: text('edited_at'),
+    followupKey: text('followup_key'),
     adoptedAt: text('adopted_at'),
     due: text('due'),
     stability: real('stability'),
@@ -148,6 +150,8 @@ export const cards = sqliteTable(
   (table) => [
     index('cards_source_status_idx').on(table.sourceId, table.status),
     index('cards_status_due_idx').on(table.status, table.due),
+    uniqueIndex('cards_followup_key_idx').on(table.sourceId, table.followupKey)
+      .where(sql`${table.followupKey} is not null and ${table.status} <> 'discarded'`),
   ],
 );
 

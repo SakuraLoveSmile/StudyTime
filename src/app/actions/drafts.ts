@@ -20,6 +20,7 @@ function draftRow(card: typeof cards.$inferSelect): DraftRow {
     deep: card.deep,
     quote: card.quote,
     verified: card.quoteVerified,
+    followup: card.followupKey !== null,
   };
 }
 

@@ -9,5 +9,10 @@
 .pane ol { padding-left: 1.3em; display: grid; gap: 4px; }
 .pane code { font-family: var(--sx-font-mono); font-size: .88em; background: var(--sx-soft); padding: 1px 5px; border-radius: 4px; }
 .followups { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.followups button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.followups button { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.followups button[aria-disabled=true] { cursor: default; }
+.state { font-size: var(--sx-text-sm); font-weight: 600; line-height: 1.5; }
+.state[data-state=generating] { color: var(--sx-mute); }
+.state[data-state=added], .state[data-state=generated] { color: var(--sx-good); }
+.state[data-state=failed] { color: var(--sx-bad); }
 .label { font-size: var(--sx-text-sm); color: var(--sx-mute); }
