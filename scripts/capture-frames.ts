@@ -7,14 +7,19 @@ import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
 import { capturePage } from './capture-page';
-import { frames, manifest, type Frame } from './frame-matrix';
+import { frames, framesFrom, manifest, type Frame } from './frame-matrix';
 
-const { values } = parseArgs({ options: { only: { type: 'string' }, 'copy-to': { type: 'string' } } });
+const { values } = parseArgs({ options: { only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' } } });
+const packageDir = values.package && resolve(values.package);
+const source = packageDir ? framesFrom(packageDir) : { manifest, frames };
+const inventory: Record<string, { height: number }> = packageDir && existsSync(join(packageDir, 'inventory/inventory.json'))
+  ? JSON.parse(readFileSync(join(packageDir, 'inventory/inventory.json'), 'utf8'))
+  : {};
 const port = portBase + 100;
 const baseURL = `http://127.0.0.1:${port}`;
 const output = resolve('artifacts/frames');
 const copyTo = values['copy-to'] && resolve(values['copy-to']);
-const targets = frames.filter(frame => frame.key.startsWith(values.only ?? ''));
+const targets = source.frames.filter(frame => frame.key.startsWith(values.only ?? ''));
 if (!targets.length) throw new Error(`No frame matches ${values.only}`);
 
 const hoverTargets: Record<string, [selector: string, owner: string]> = {
@@ -29,7 +34,7 @@ async function capture(browser: Browser, frame: Frame) {
   const params = new URLSearchParams(query);
   const scale = params.get('scale') ?? '1';
   const page = await browser.newPage({
-    viewport: { width, height: width === 1280 ? 800 : 844 }, deviceScaleFactor: manifest.dpr,
+    viewport: { width, height: width === 1280 ? 800 : 844 }, deviceScaleFactor: source.manifest.dpr,
     colorScheme: frame.theme, reducedMotion: browserSettings.reducedMotion,
   });
   try {
@@ -46,7 +51,20 @@ async function capture(browser: Browser, frame: Frame) {
       if (await target.count() || !(await page.locator(`[data-placeholder="${owner}"]`).count())) await target.hover();
     }
     const path = join(output, frame.file);
-    await capturePage(page, path);
+    // The draft-edit dialog locks the page scroll, so its frames are compared at viewport size.
+    if (frame.state.startsWith('import-edit')) {
+      // The dialog focuses ED-Q on open; frames do not draw focus (SPEC §3), so drop it for the shot only.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.screenshot({ path });
+    } else if (values['chrome-system']) {
+      // Match the design tool's force-DPR rendering and integer content height. The app's 1.5px
+      // border can leave a fractional root box; the package inventory is the frame-height authority.
+      const height = inventory[frame.key]?.height ?? await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(50);
+      await page.screenshot({ path });
+    } else await capturePage(page, path);
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
   } finally {
     await page.close();
@@ -99,7 +117,12 @@ try {
   await startServer();
   await mkdir(output, { recursive: true });
   if (copyTo) await mkdir(copyTo, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(values['chrome-system']
+    // The design tool renders with --force-device-scale-factor=2; Playwright's plain CDP DPR alone
+    // collapses 1.5px borders to 1px, which changes the import form's dashed-border period.
+    ? { channel: 'chrome', args: ['--force-device-scale-factor=2'] }
+    : undefined);
+  console.log(`Capturing ${targets.length} frames with ${values['chrome-system'] ? 'system Chrome' : 'bundled Chromium'} ${browser.version()}`);
   try {
     for (const frame of targets) await capture(browser, frame);
   } finally {

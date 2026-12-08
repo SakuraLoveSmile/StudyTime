@@ -7,9 +7,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, getDb, openDatabase } from '@/lib/db/client';
 import { cards, sources } from '@/lib/db/schema';
 import { createSource, getSource, startRun } from '@/lib/db/repo';
+import { getImportView } from '@/lib/view/live-import';
 import { FakeModelClient } from '@/lib/distill/client';
 import { executePipeline } from '@/lib/distill/pipeline';
-import { adoptDrafts } from './drafts';
+import { adoptDrafts, saveDraft, validateDraftQuote } from './drafts';
 
 const text = 'TCP establishes a connection with a three-way handshake. HTTP caching splits into strong and negotiated cache.\n\n'
   + 'More study notes. '.repeat(30);
@@ -75,5 +76,63 @@ describe('SPEC B-09/B-24 draft adoption', () => {
     expect(db.select().from(cards).where(eq(cards.status, 'pending')).all()).toHaveLength(0);
     expect(db.select().from(cards).where(eq(cards.status, 'adopted')).all()).toHaveLength(0);
     expect(db.select().from(sources).where(eq(sources.id, sourceId)).get()!.status).toBe('ready');
+  });
+});
+describe('P1-01 draft editing', () => {
+  it('saves only the selected pending draft and records edited_at', async () => {
+    const sourceId = await reviewSource();
+    const db = getDb();
+    const pending = db.select().from(cards)
+      .where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).all();
+    const target = pending[0]!;
+    const other = pending[1]!;
+    expect(await validateDraftQuote(sourceId, target.quote)).toBe(true);
+    const updated = await saveDraft(sourceId, target.id, {
+      q: 'edited question\ncontinued',
+      one: 'edited answer',
+      ptsText: 'alpha\n\nbeta',
+      deep: 'edited deep',
+      quote: target.quote,
+    });
+    expect(updated).toMatchObject({
+      id: target.id, q: 'edited question continued', a: 'edited answer', one: 'edited answer', pts: ['alpha', 'beta'], deep: 'edited deep', verified: true,
+    });
+    const stored = db.select().from(cards).where(eq(cards.id, target.id)).get()!;
+    expect(stored.editedAt).toBeTruthy();
+    expect(stored.status).toBe('pending');
+    expect(db.select().from(cards).where(eq(cards.id, other.id)).get()!.q).toBe(other.q);
+    const view = getImportView(sourceId);
+    expect(view.drafts?.rows.find((row) => row.id === target.id)?.q).toBe('edited question continued');
+  });
+
+  it('stores an unverified quote and sorts the edited draft first', async () => {
+    const sourceId = await reviewSource();
+    const db = getDb();
+    const target = db.select().from(cards)
+      .where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).all()[0]!;
+    const updated = await saveDraft(sourceId, target.id, {
+      q: 'question', one: 'answer', ptsText: 'alpha\nbeta', deep: '', quote: 'missing quote not in source',
+    });
+    expect(updated.verified).toBe(false);
+    const view = getImportView(sourceId);
+    expect(view.drafts?.rows[0]).toMatchObject({ id: target.id, verified: false });
+  });
+
+  it('rejects invalid input and adopted cards', async () => {
+    const sourceId = await reviewSource();
+    const db = getDb();
+    const pending = db.select().from(cards)
+      .where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).all();
+    const target = pending[0]!;
+    await expect(saveDraft(sourceId, target.id, {
+      q: ' ', one: 'answer', ptsText: '', deep: '', quote: target.quote,
+    })).rejects.toThrow('invalid draft');
+    await expect(saveDraft(sourceId, target.id, {
+      q: 'question', one: 'answer', ptsText: '', deep: '', quote: 'x'.repeat(301),
+    })).rejects.toThrow('invalid draft');
+    await adoptDrafts(sourceId, [target.id]);
+    await expect(saveDraft(sourceId, target.id, {
+      q: 'question', one: 'answer', ptsText: '', deep: '', quote: target.quote,
+    })).rejects.toThrow('pending draft not found');
   });
 });

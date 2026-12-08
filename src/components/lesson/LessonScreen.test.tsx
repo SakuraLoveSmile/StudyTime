@@ -138,3 +138,23 @@ it('B-17 renders unverified and text source quotes and a PDF page link', async (
   await user.click(by('ls-srcbtn'));
   expect(screen.queryByTestId('ls-orig')).toBeNull();
 });
+
+it('S-ED-04 renders the edited pending card with an unverified plain source quote', () => {
+  const view = mount('edited');
+  const card = view.sections[2]!.cards[0]!;
+  expect(card.id).toBe('rdb-aof');
+  const row = screen.getAllByTestId('ls-card').find((element) => element.dataset.card === 'rdb-aof')!;
+  expect(row).toHaveAttribute('data-card', 'rdb-aof');
+  expect(row).toHaveAttribute('data-open', 'true');
+  expect(screen.getByRole('tab', { selected: true })).toHaveAttribute('data-tab', 'pts');
+  expect(within(screen.getByTestId('an-pane')).getAllByRole('listitem').map((item) => item.textContent)).toEqual(card.pts);
+  expect(screen.getByTestId('ls-orig-text').textContent).toBe(card.quote.text);
+  expect(screen.queryByTestId('ls-orig-mark')).toBeNull();
+  const where = card.where.kind === 'section' ? t('source.where.section', { n: String(card.where.n), title: card.where.title }) : t('source.where.page', { page: String(card.where.page) });
+  expect(screen.getByTestId('ls-orig-meta')).toHaveTextContent(t('lesson.orig.meta.unverified', { where }));
+  const link = screen.getByTestId('ls-orig-link');
+  expect(link.getAttribute('href')).toBe(view.url);
+  expect(link.getAttribute('href')).not.toContain('#:~:text=');
+  expect(link).toHaveTextContent(view.url!);
+  expect(within(row).getByTestId('ls-card-mast')).toHaveTextContent(t('mastery.0'));
+});

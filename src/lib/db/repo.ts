@@ -235,6 +235,7 @@ export function insertDrafts(sourceId: string, drafts: NewDraft[], db: Db = getD
     wherePage: draft.where.kind === 'page' ? draft.where.page : null,
     status: 'pending',
     createdAt,
+    editedAt: null,
     adoptedAt: null,
     due: null,
     stability: null,
@@ -258,6 +259,32 @@ export function discardPendingDrafts(sourceId: string, db: Db = getDb()): number
     .where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending')))
     .run() as { changes: number };
   return result.changes;
+}
+
+export interface PendingDraftEdit {
+  q: string;
+  one: string;
+  pts: string[];
+  deep: string;
+  quote: string;
+  quoteVerified: boolean;
+  editedAt: string;
+}
+
+/** Edit one pending draft only; adopted/discarded cards are never touched. */
+export function updatePendingDraft(
+  sourceId: string,
+  cardId: string,
+  edit: PendingDraftEdit,
+  db: Db = getDb(),
+): Card | null {
+  const result = db
+    .update(cards)
+    .set(edit)
+    .where(and(eq(cards.sourceId, sourceId), eq(cards.id, cardId), eq(cards.status, 'pending')))
+    .run() as { changes: number };
+  if (result.changes === 0) return null;
+  return db.select().from(cards).where(eq(cards.id, cardId)).get() ?? null;
 }
 
 /** 覆盖保存课程页：三句话总结与节列表；旧的节被替换，卡片上的节引用置空。 */

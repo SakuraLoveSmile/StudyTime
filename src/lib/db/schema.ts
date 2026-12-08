@@ -132,6 +132,7 @@ export const cards = sqliteTable(
     wherePage: integer('where_page'),
     status: text('status', { enum: ['pending', 'adopted', 'discarded'] }).notNull(),
     createdAt: text('created_at').notNull(),
+    editedAt: text('edited_at'),
     adoptedAt: text('adopted_at'),
     due: text('due'),
     stability: real('stability'),

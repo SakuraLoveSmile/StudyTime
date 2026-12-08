@@ -5,9 +5,10 @@ const screens = {
   today: 'today', 'first-run': 'today', 'today-edge': 'today',
   'import-link': 'import', 'import-pdf': 'import', 'import-text': 'import',
   'import-running': 'import', 'import-review': 'import', 'import-error': 'import',
+  'import-edit-open': 'import', 'import-edit-editing': 'import', 'import-edit-invalid': 'import', 'import-review-edited': 'import',
   library: 'library', 'library-empty': 'library',
   'lesson-read': 'lesson', 'lesson-open': 'lesson', 'lesson-deep': 'lesson',
-  'lesson-source': 'lesson', 'lesson-cheat': 'lesson',
+  'lesson-source': 'lesson', 'lesson-cheat': 'lesson', 'lesson-edited': 'lesson',
   'review-question': 'review', 'review-answer': 'review', 'review-done': 'review', 'review-empty': 'review',
 } satisfies Record<string, Screen>;
 

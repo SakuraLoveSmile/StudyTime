@@ -10,3 +10,9 @@ export interface Frame { family: Family; state: string; theme: 'light' | 'dark';
 // Share the design package's manifest reader and expansion rules with its reference renderer.
 export const manifest: Manifest = readManifest(designDir);
 export const frames: Frame[] = expectedFrames(manifest);
+
+// Another design package (e.g. a UI work package built on top of P0) uses the same manifest format.
+export function framesFrom(packageDir: string): { manifest: Manifest; frames: Frame[] } {
+  const other: Manifest = readManifest(packageDir);
+  return { manifest: other, frames: expectedFrames(other) };
+}

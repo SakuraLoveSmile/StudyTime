@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/Button';
 import { Segment } from '@/components/ui/Segment';
 import { t } from '@/copy/zh-CN';
 import { runButton, type ImportInput, type ImportOptions } from '@/lib/derive/import';
-import type { ImportMode, ImportView } from '@/lib/view/types';
+import type { DraftEditValues, DraftRow, ImportMode, ImportView } from '@/lib/view/types';
 import { SourceField } from './SourceField';
 import { OptionsRow } from './OptionsRow';
 import { LogPanel } from './LogPanel';
-import { DraftsReview } from './DraftsReview';
+import { DraftsReview, type InitialDraftEdit } from './DraftsReview';
 import { ErrorHelp } from './ErrorHelp';
 import styles from './ImportScreen.module.css';
 
@@ -19,6 +19,10 @@ export interface ImportScreenProps {
   onStart?: (input: ImportInput, options: ImportOptions) => Promise<void>;
   onAdopt?: (checkedIds: string[]) => Promise<void>;
   onOpenLesson?: () => void;
+  initialEdit?: InitialDraftEdit;
+  onValidateQuote?: (quote: string) => Promise<boolean>;
+  onSaveDraft?: (cardId: string, values: DraftEditValues) => Promise<DraftRow>;
+  onDraftSaved?: (row: DraftRow) => void;
 }
 
 const modes = (['link', 'pdf', 'text'] as const).map(mode => ({
@@ -51,7 +55,9 @@ function matchesSource(view: ImportView, input: ImportInput, submittedFile?: Fil
   return !!input.file && input.file === submittedFile && input.file.name === view.input.fileName;
 }
 
-export function ImportScreen({ view, onStart, onAdopt, onOpenLesson }: ImportScreenProps) {
+export function ImportScreen({
+  view, onStart, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved,
+}: ImportScreenProps) {
   const [input, setInput] = useState<ImportInput>(() => ({ mode: view.mode, url: view.input.url, text: view.input.text }));
   const [options, setOptions] = useState<ImportOptions>(() => ({
     deck: view.options.deck, kind: view.options.kind, size: view.options.size,
@@ -62,6 +68,14 @@ export function ImportScreen({ view, onStart, onAdopt, onOpenLesson }: ImportScr
   const adopt = usePendingAction();
   const run = runButton(view, matchesSource(view, input, submittedFile), input);
   const busy = run.busy || start.pending;
+  const frameValidate = onValidateQuote ?? (view.edit ? async () => true : undefined);
+  const frameSave = onSaveDraft ?? (view.edit
+    ? async (cardId, values) => ({
+      id: cardId, q: values.q, a: values.one, one: values.one,
+      pts: values.ptsText.split('\n').map(line => line.trim()).filter(Boolean),
+      deep: values.deep, quote: values.quote, verified: true,
+    })
+    : undefined);
 
   function changeInput(patch: Partial<ImportInput>) {
     setInput(previous => ({ ...previous, ...patch }));
@@ -93,7 +107,8 @@ export function ImportScreen({ view, onStart, onAdopt, onOpenLesson }: ImportScr
     <LogPanel view={view} mode={input.mode} />
     {view.phase === 'review' && view.drafts && view.drafts.total > 0 && (
       <DraftsReview key={view.sourceId} view={view} total={view.drafts.total} pending={adopt.pending}
-        onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson} />
+        onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson}
+        initialEdit={initialEdit ?? view.edit} onValidateQuote={frameValidate} onSaveDraft={frameSave} onDraftSaved={onDraftSaved} />
     )}
     {view.phase === 'error' && view.error && <ErrorHelp reason={view.error.reason} mode={input.mode} onSwitch={switchToText} />}
   </>;

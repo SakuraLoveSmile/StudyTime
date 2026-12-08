@@ -4,7 +4,8 @@ import { expect, it, vi } from 'vitest';
 import { Shell } from '@/components/shell/Shell';
 import { t } from '@/copy/zh-CN';
 import { fixtureView } from '@/lib/view/fixture';
-import type { ImportView, ShellView } from '@/lib/view/types';
+import p1 from '@/lib/view/fixture/draft-edit.json';
+import type { DraftEditValues, ImportView, ShellView } from '@/lib/view/types';
 import { ImportScreen, type ImportScreenProps } from './ImportScreen';
 
 type Callbacks = Omit<ImportScreenProps, 'view'>;
@@ -178,6 +179,41 @@ it('B-05 shows Retry only for the PDF still held from the last run', async () =>
   expect(by('run')).toHaveTextContent(t('import.run'));
 });
 
+it.each([
+  ['edit-open', 'ok', p1.edit.draft.q],
+  ['edit-editing', 'changed', p1.edit.edited.q],
+  ['edit-invalid', 'missing', p1.edit.edited.q],
+])('S-ED-01 renders the %s dialog from the fixture', (state, quoteState, q) => {
+  mount(state);
+  expect(screen.getByTestId('ed-dialog')).toBeInTheDocument();
+  expect(screen.getByTestId('ed-title')).toHaveTextContent(t('import.drafts.edit.title'));
+  expect(screen.getByTestId('ed-q')).toHaveValue(q);
+  const labels = ['ed-q-label', 'ed-one-label', 'ed-pts-label', 'ed-deep-label', 'ed-quote-label']
+    .map((id) => screen.getByTestId(id).textContent);
+  expect(labels).toEqual([
+    t('import.drafts.edit.q'), t('import.drafts.edit.one'), t('import.drafts.edit.pts'),
+    t('import.drafts.edit.deep'), t('import.drafts.edit.quote'),
+  ]);
+  expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', quoteState);
+  expect(screen.getByTestId('ed-save')).not.toHaveAttribute('aria-disabled');
+  expect(screen.getByTestId('ed-cancel')).toHaveTextContent(t('import.drafts.edit.cancel'));
+  expect(screen.getByTestId('ed-save')).toHaveTextContent(t('import.drafts.edit.save'));
+});
+
+it('S-ED-03 renders the edited review row first and decreases adopt count', () => {
+  mount('review-edited');
+  expect(by('dr-title')).toHaveTextContent(t('import.drafts.title', { count: 34 }));
+  const rows = screen.getAllByTestId('im-dr-row');
+  expect(rows).toHaveLength(4);
+  expect(rows[0]).toHaveAttribute('data-verified', 'false');
+  expect(within(rows[0]).getByTestId('im-dr-q')).toHaveTextContent(p1.edit.edited.q);
+  expect(within(rows[0]).getByTestId('im-dr-quote')).toHaveTextContent(t('import.drafts.quote.missing'));
+  expect(rows[1]).toHaveAttribute('data-verified', 'false');
+  expect(by('dr-adopt')).toHaveTextContent(t('import.drafts.adopt', { count: 32 }));
+  expect(by('dr-adopt')).toHaveAttribute('data-count', '32');
+  for (const row of rows) expect(within(row).getByTestId('im-dr-edit')).toHaveTextContent(t('import.drafts.edit'));
+});
+
 it('B-08 toggles by click and Space, keeps selection across updates and resets it for another source', async () => {
   const user = userEvent.setup();
   const { view, shell, rerender } = mount('review');
@@ -195,14 +231,121 @@ it('B-08 toggles by click and Space, keeps selection across updates and resets i
   rerender(insideShell({ ...small, sourceId: 'another' }, shell));
   expect(by('dr-adopt')).toHaveAttribute('data-count', '3');
 });
-it('B-11 keeps Edit inert and leaves draft selection as it was', async () => {
+it('B-ED-01/B-ED-02 opens the edit dialog and closes without saving', async () => {
   const user = userEvent.setup();
-  mount('review');
-  const edit = screen.getAllByTestId('im-dr-edit')[0];
-  expect(edit).toHaveAttribute('aria-disabled', 'true');
+  const save = vi.fn(async (cardId: string, values: { q: string; one: string; ptsText: string; deep: string; quote: string }) => ({
+    id: cardId, q: values.q, a: values.one, one: values.one,
+    pts: values.ptsText.split('\n').map(line => line.trim()).filter(Boolean),
+    deep: values.deep, quote: values.quote, verified: true,
+  }));
+  const saved = vi.fn();
+  mount('review', { onValidateQuote: vi.fn(async () => true), onSaveDraft: save, onDraftSaved: saved });
+  const edit = screen.getAllByTestId('im-dr-edit')[0]!;
+  expect(edit).not.toHaveAttribute('aria-disabled');
   await user.click(edit);
-  expect(by('dr-adopt')).toHaveAttribute('data-count', '33');
-  expect(within(screen.getAllByTestId('im-dr-row')[0]).queryByRole('textbox')).toBeNull();
+  expect(screen.getByTestId('ed-dialog')).toHaveAttribute('role', 'dialog');
+  expect(screen.getByTestId('ed-dialog')).toHaveAttribute('aria-modal', 'true');
+  expect(screen.getByTestId('ed-title')).toHaveTextContent(t('import.drafts.edit.title'));
+  expect(screen.getByTestId('ed-keys')).toBeInTheDocument();
+  expect(screen.getByTestId('ed-q')).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByTestId('ed-dialog')).toBeNull();
+  expect(edit).toHaveFocus();
+  expect(save).not.toHaveBeenCalled();
+  expect(saved).not.toHaveBeenCalled();
+
+  await user.click(edit);
+  fireEvent.click(screen.getByTestId('ed-modal'));
+  expect(screen.getByTestId('ed-dialog')).toBeInTheDocument();
+  await user.click(screen.getByTestId('ed-cancel'));
+  expect(screen.queryByTestId('ed-dialog')).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('B-ED-03/B-ED-04 saves edited fields and rechecks the quote', async () => {
+  const user = userEvent.setup();
+  const save = vi.fn(async (cardId: string, values: { q: string; one: string; ptsText: string; deep: string; quote: string }) => ({
+    id: cardId, q: values.q, a: values.one, one: values.one,
+    pts: values.ptsText.split('\n').map(line => line.trim()).filter(Boolean),
+    deep: values.deep, quote: values.quote, verified: false,
+  }));
+  const saved = vi.fn();
+  mount('edit-open', { onValidateQuote: vi.fn(async () => false), onSaveDraft: save, onDraftSaved: saved });
+  expect(screen.getByTestId('ed-q')).toHaveValue(p1.edit.draft.q);
+  expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+  await user.clear(screen.getByTestId('ed-quote'));
+  await user.type(screen.getByTestId('ed-quote'), 'not-in-source');
+  expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'changed');
+  await user.tab();
+  expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'missing');
+  await user.click(screen.getByTestId('ed-save'));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0]![1]).toMatchObject({ quote: 'not-in-source' });
+  expect(saved).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('ed-dialog')).toBeNull();
+});
+
+it('B-ED-05 disables save for empty required fields and respects maxlength', async () => {
+  const user = userEvent.setup();
+  const save = vi.fn();
+  mount('edit-open', { onValidateQuote: vi.fn(async () => true), onSaveDraft: save });
+  const q = screen.getByTestId('ed-q');
+  expect(q).toHaveAttribute('maxlength', '200');
+  expect(screen.getByTestId('ed-one')).toHaveAttribute('maxlength', '500');
+  expect(screen.getByTestId('ed-pts')).toHaveAttribute('maxlength', '1000');
+  expect(screen.getByTestId('ed-deep')).toHaveAttribute('maxlength', '1000');
+  expect(screen.getByTestId('ed-quote')).toHaveAttribute('maxlength', '300');
+  await user.clear(q);
+  expect(screen.getByTestId('ed-save')).toHaveAttribute('aria-disabled', 'true');
+  await user.click(screen.getByTestId('ed-save'));
+  await user.keyboard('{Meta>}{Enter}{/Meta}');
+  expect(save).not.toHaveBeenCalled();
+  await user.type(q, p1.edit.edited.q);
+  expect(screen.getByTestId('ed-save')).not.toHaveAttribute('aria-disabled');
+});
+
+it('B-ED-03 saves with Meta+Enter from a valid edit dialog', async () => {
+  const user = userEvent.setup();
+  const save = vi.fn(async (cardId: string, values: DraftEditValues) => ({
+    id: cardId, q: values.q, a: values.one, quote: values.quote, verified: true,
+  }));
+  mount('edit-open', { onValidateQuote: vi.fn(async () => true), onSaveDraft: save });
+  expect(screen.getByTestId('ed-dialog')).toBeInTheDocument();
+  expect(screen.getByTestId('ed-q')).toHaveFocus();
+  await user.keyboard('{Meta>}{Enter}{/Meta}');
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0]![1]).toMatchObject({ q: p1.edit.draft.q, quote: p1.edit.draft.quote });
+  expect(screen.queryByTestId('ed-dialog')).toBeNull();
+});
+
+it('B-ED-06 keeps the dialog and field values when saving fails, then retries', async () => {
+  const user = userEvent.setup();
+  const save = vi.fn(async (cardId: string, values: DraftEditValues) => ({
+    id: cardId, q: values.q, a: values.one, quote: values.quote, verified: true,
+  }));
+  save.mockRejectedValueOnce(new Error('network down'));
+  const saved = vi.fn();
+  mount('review', { onValidateQuote: vi.fn(async () => true), onSaveDraft: save, onDraftSaved: saved });
+  await user.click(screen.getAllByTestId('im-dr-edit')[0]!);
+  await user.clear(screen.getByTestId('ed-q'));
+  await user.type(screen.getByTestId('ed-q'), 'edited question after failure?');
+  await user.clear(screen.getByTestId('ed-quote'));
+  await user.type(screen.getByTestId('ed-quote'), p1.edit.draft.quote + ' (edited)');
+  const fields = ['ed-q', 'ed-one', 'ed-pts', 'ed-deep', 'ed-quote'] as const;
+  const values = fields.map((id) => (screen.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value);
+  await user.click(screen.getByTestId('ed-save'));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(await screen.findByTestId('ed-save-state')).toHaveTextContent(t('import.drafts.edit.saveFailed'));
+  expect(screen.getByTestId('ed-dialog')).toBeInTheDocument();
+  fields.forEach((id, index) => expect(screen.getByTestId(id)).toHaveValue(values[index]));
+  expect(screen.getByTestId('ed-q')).toHaveValue('edited question after failure?');
+  expect(screen.getByTestId('ed-save')).not.toHaveAttribute('aria-disabled');
+  expect(saved).not.toHaveBeenCalled();
+  await user.click(screen.getByTestId('ed-save'));
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1]![1]).toMatchObject({ q: 'edited question after failure?' });
+  expect(saved).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('ed-dialog')).toBeNull();
 });
 it('B-12 switches from a failed link to a focused text area and retains options', async () => {
   const user = userEvent.setup();

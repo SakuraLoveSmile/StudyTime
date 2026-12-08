@@ -27,7 +27,13 @@ export interface TodayView {
 }
 
 export interface LogLine { step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number }
-export interface DraftRow { id: string; q: string; a: string; quote: string; verified: boolean }
+export interface DraftRow {
+  id: string; q: string; a: string; quote: string; verified: boolean;
+  one?: string; pts?: string[]; deep?: string;
+}
+/** Raw edit-dialog values; quotas are enforced by the server action. */
+export interface DraftEditValues { q: string; one: string; ptsText: string; deep: string; quote: string }
+export interface InitialDraftEdit { row: DraftRow; quote: string; quoteState: 'ok' | 'changed' | 'missing' }
 export interface ImportView {
   mode: ImportMode;
   input: { url: string; text: string; fileName?: string };
@@ -37,6 +43,7 @@ export interface ImportView {
   log: LogLine[];
   summary?: { kind: 'done'; seconds: number; cost: number } | { kind: 'stopped' };
   drafts?: { total: number; rows: DraftRow[] };
+  edit?: InitialDraftEdit;
   error?: { reason: FailReason };
 }
 

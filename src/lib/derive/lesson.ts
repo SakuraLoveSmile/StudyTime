@@ -266,7 +266,7 @@ export function quoteLink(view: LessonView, card: CardView): QuoteLink | undefin
     };
   }
   if (!view.url || !/^https?:\/\//i.test(view.url)) return undefined;
-  if (!card.quote.verified) return { href: view.url, label: t('lesson.orig.web') };
+  if (!card.quote.verified) return { href: view.url, label: view.url };
   const fragment = encodeURIComponent(card.quote.text).replaceAll('-', '%2D');
   return { href: `${view.url.split('#')[0]}#:~:text=${fragment}`, label: t('lesson.orig.web') };
 }

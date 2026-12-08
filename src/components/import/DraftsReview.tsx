@@ -1,11 +1,16 @@
+'use client';
+
 import { useState } from 'react';
 import { t } from '@/copy/zh-CN';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { adoptCount, draftRows } from '@/lib/derive/import';
 import { formatInt } from '@/lib/format/number';
-import type { ImportView } from '@/lib/view/types';
+import type { DraftEditValues, DraftRow, ImportView, InitialDraftEdit } from '@/lib/view/types';
+import { DraftEditDialog } from './DraftEditDialog';
 import styles from './DraftsReview.module.css';
+
+export type { InitialDraftEdit } from '@/lib/view/types';
 
 interface Props {
   view: ImportView;
@@ -13,13 +18,38 @@ interface Props {
   pending: boolean;
   onAdopt: (ids: string[]) => void;
   onOpenLesson?: () => void;
+  initialEdit?: InitialDraftEdit;
+  onValidateQuote?: (quote: string) => Promise<boolean>;
+  onSaveDraft?: (cardId: string, values: DraftEditValues) => Promise<DraftRow>;
+  onDraftSaved?: (row: DraftRow) => void;
 }
 
-export function DraftsReview({ view, total, pending, onAdopt, onOpenLesson }: Props) {
+export function DraftsReview({
+  view, total, pending, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved,
+}: Props) {
   const rows = draftRows(view);
   const [overrides, setOverrides] = useState(() => new Map<string, boolean>());
+  const [editing, setEditing] = useState<InitialDraftEdit | null>(initialEdit ?? null);
   const checked = new Set(rows.filter(row => overrides.get(row.id) ?? row.verified).map(row => row.id));
   const count = adoptCount(total, rows, checked);
+  const editCallbacks = !!(onValidateQuote && onSaveDraft);
+
+  function openEdit(row: DraftRow) {
+    if (!editCallbacks) return;
+    setEditing({ row, quote: row.quote, quoteState: row.verified ? 'ok' : 'missing' });
+  }
+
+  async function saveEdit(cardId: string, values: DraftEditValues): Promise<DraftRow> {
+    if (!onSaveDraft) throw new Error('draft editing unavailable');
+    const updated = await onSaveDraft(cardId, values);
+    setOverrides(previous => {
+      const next = new Map(previous);
+      next.delete(cardId);
+      return next;
+    });
+    return updated;
+  }
+
   return <section className={styles.drafts} data-testid="im-drafts">
     <div className={styles.head}>
       <strong data-testid="im-dr-title">{t('import.drafts.title', { count: formatInt(total) })}</strong>
@@ -34,12 +64,23 @@ export function DraftsReview({ view, total, pending, onAdopt, onOpenLesson }: Pr
         <span className={styles.answer} data-testid="im-dr-a">{row.a}</span>
         <span className={styles.quote} data-testid="im-dr-quote">{row.quotePrefix}{row.quote}</span>
       </div>
-      <Chip disabled data-testid="im-dr-edit">{t('import.drafts.edit')}</Chip>
+      <Chip onClick={() => openEdit(row)} data-testid="im-dr-edit">{t('import.drafts.edit')}</Chip>
     </div>)}
     <div className={styles.actions} data-testid="im-dr-actions">
       <Button disabled={pending || count === 0} data-count={count} data-testid="im-dr-adopt"
         onClick={() => onAdopt([...checked])}>{t('import.drafts.adopt', { count: formatInt(count) })}</Button>
       <Button variant="ghost" data-testid="im-dr-open" onClick={onOpenLesson}>{t('import.drafts.open')}</Button>
     </div>
+    {editing && onValidateQuote && onSaveDraft && (
+      <DraftEditDialog
+        draft={editing.row}
+        initialQuote={editing.quote}
+        initialQuoteState={editing.quoteState}
+        onValidateQuote={onValidateQuote}
+        onSave={(values) => saveEdit(editing.row.id, values)}
+        onSaved={(row) => onDraftSaved?.(row)}
+        onClose={() => setEditing(null)}
+      />
+    )}
   </section>;
 }

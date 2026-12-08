@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImportScreen } from '@/components/import/ImportScreen';
 import type { ImportInput, ImportOptions } from '@/lib/derive/import';
-import { adoptDrafts } from '@/app/actions/drafts';
-import type { ImportView } from '@/lib/view/types';
+import { adoptDrafts, saveDraft, validateDraftQuote } from '@/app/actions/drafts';
+import type { DraftRow, ImportView } from '@/lib/view/types';
 
 export function ImportPageClient({ initialView }: { initialView: ImportView }) {
   const router = useRouter();
@@ -53,10 +53,20 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
     router.push(href);
   }
 
+  function applyDraft(row: DraftRow) {
+    setView(previous => previous.drafts ? {
+      ...previous,
+      drafts: { ...previous.drafts, rows: previous.drafts.rows.map(existing => existing.id === row.id ? row : existing) },
+    } : previous);
+  }
+
   return <ImportScreen
     view={view}
     onStart={start}
     onAdopt={adopt}
     onOpenLesson={() => { if (view.sourceId) router.push(`/lesson/${view.sourceId}`); }}
+    onValidateQuote={view.sourceId ? (quote) => validateDraftQuote(view.sourceId!, quote) : undefined}
+    onSaveDraft={view.sourceId ? (cardId, values) => saveDraft(view.sourceId!, cardId, values) : undefined}
+    onDraftSaved={applyDraft}
   />;
 }
