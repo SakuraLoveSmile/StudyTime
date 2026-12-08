@@ -40,3 +40,15 @@ describe('richer one-sentence answers', () => {
     expect(user).toContain('干净句首');
   });
 });
+describe('knowledge-only card rule', () => {
+  it('forbids material metadata cards and non-knowledge filler', () => {
+    expect(SYSTEM_DISTILL).toContain('元信息');
+    expect(SYSTEM_DISTILL).toContain('篇幅');
+    expect(SYSTEM_DISTILL).toContain('题量');
+    expect(SYSTEM_DISTILL).toContain('免责声明');
+    expect(SYSTEM_DISTILL).toContain('领域知识');
+    expect(SYSTEM_DISTILL).toContain('不得为了凑');
+    const user = distillUser(1, '基础', '正文', 2);
+    expect(user).toContain('元信息');
+  });
+});

@@ -33,7 +33,7 @@ import { findQuote, quoteContext } from '@/lib/ingest/normalize';
 import { pageOfOffset, type ExtractedSource, type Section } from '@/lib/ingest/sections';
 import type { FailReason, LogLine, Material, Step } from '@/lib/view/types';
 import { createModelClient, ModelApiError, type ModelClient } from './client';
-import { modelId } from './model';
+import { DISTILL_CONCURRENCY, modelId } from './model';
 import { addUsage, costOf, ZERO_USAGE, type TokenUsage } from './pricing';
 import type { DistillCard, LessonOutput } from './schemas';
 import { chunkTarget, totalTarget, type CardSize } from './targets';
@@ -310,8 +310,8 @@ export async function executePipeline(
     running(distillIndex, t('import.log.distill.running', {
       chunk: '1', chunks: String(chunks.length), count: '0',
     }));
-    for (let at = 0; at < chunks.length; at += 2) {
-      const batch = chunks.slice(at, at + 2);
+    for (let at = 0; at < chunks.length; at += DISTILL_CONCURRENCY) {
+      const batch = chunks.slice(at, at + DISTILL_CONCURRENCY);
       const results = await Promise.all(batch.map(async (chunk) => {
         const section = sectionFor(extracted.sections, chunk.sectionIdx);
         const target = chunkTarget(overall, chunk.text.length, extracted.text.length);

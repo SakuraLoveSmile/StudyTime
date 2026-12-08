@@ -1,7 +1,7 @@
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:3425/v1';
 export const DEFAULT_MODEL = 'group/token-plan';
 export const MAX_RETRIES = 3;
-export const DISTILL_CONCURRENCY = 2;
+export const DISTILL_CONCURRENCY = 4;
 
 export const MAX_TOKENS = {
   classify: 2000,
