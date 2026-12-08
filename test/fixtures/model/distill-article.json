@@ -1,0 +1,7 @@
+{
+  "cards": [
+    { "q": "TCP 三次握手为什么需要第三次？", "one": "确认双方都具备发送和接收能力。", "pts": ["同步序号", "避免旧连接请求", "确认接收能力"], "deep": "第三次 ACK 让服务端确认客户端已收到自己的 SYN。", "followups": [], "difficulty": 2, "kind": "qa", "quote": "占位引用一", "sectionIdx": 1 },
+    { "q": "HTTP 强缓存和协商缓存的区别？", "one": "强缓存直接使用本地副本，协商缓存要向服务器确认。", "pts": ["强缓存看 Cache-Control", "协商缓存看 ETag", "协商可返回 304"], "deep": "强缓存未过期不会发请求。", "followups": ["ETag 如何生成？"], "difficulty": 2, "kind": "fact", "quote": "占位引用二", "sectionIdx": 2 },
+    { "q": "CDN 回源的时机是什么？", "one": "边缘节点未命中或缓存过期时向源站取内容。", "pts": ["未命中", "缓存过期", "主动刷新"], "deep": "回源策略会影响源站压力和命中率。", "followups": [], "difficulty": 1, "kind": "fact", "quote": "占位引用三", "sectionIdx": 3 }
+  ]
+}

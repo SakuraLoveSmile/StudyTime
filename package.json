@@ -17,12 +17,12 @@
     "db:seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0",
     "@mozilla/readability": "0.6.0",
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
     "linkedom": "0.18.15",
     "next": "16.5.0",
+    "openai": "7.71.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "ts-fsrs": "6.0.1",
