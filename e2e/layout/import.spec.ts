@@ -41,3 +41,13 @@ test('S-13 shows completed-step times on desktop', async ({ page }) => {
   await expect(page.getByTestId('im-log-time')).toHaveCount(3);
   await expect(page.getByTestId('im-log-time').first()).toBeVisible();
 });
+
+test('PD20 the draft edit footer hint keeps the P1-01 target 13px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const state of ['import-edit-open', 'import-edit-editing', 'import-edit-invalid']) {
+    await page.goto(`/dev/frames?state=${state}`);
+    const hint = page.getByTestId('ed-keys');
+    await expect(hint).toBeVisible();
+    expect(await hint.evaluate((element) => getComputedStyle(element).fontSize)).toBe('13px');
+  }
+});
