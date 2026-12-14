@@ -5,6 +5,17 @@
 .question { min-width: 0; overflow-wrap: anywhere; }
 .side { flex: none; display: flex; align-items: center; gap: 8px; }
 .dots { letter-spacing: 2px; color: var(--sx-accent); font-size: var(--sx-text-xs); font-weight: 400; }
+.paused {
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  padding: 2px 8px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-soft);
+  color: var(--sx-mute);
+  white-space: nowrap;
+}
 .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 16px 14px; }
 .body[hidden] { display: none; }
-.source { justify-self: start; text-align: left; font-size: var(--sx-text-sm); color: var(--sx-accent); }
+.actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; }
+.source { grid-column: 1; grid-row: 1; justify-self: start; text-align: left; font-size: var(--sx-text-sm); color: var(--sx-accent); }

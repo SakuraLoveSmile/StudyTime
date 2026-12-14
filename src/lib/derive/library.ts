@@ -5,7 +5,9 @@ import { libraryMeta, sourceHref, statusText } from './source';
 
 export interface LibraryRow {
   id: string;
+  deckId: string;
   title: string;
+  cards: number;
   state: SourceStatus;
   meta: string;
   status: string;
@@ -30,7 +32,9 @@ export function libraryGroups(view: LibraryView): LibraryGroupView[] {
       }),
       rows: group.sources.toSorted((a, b) => b.importedOn.localeCompare(a.importedOn)).map(source => ({
         id: source.id,
+        deckId: group.deck.id,
         title: source.title,
+        cards: source.cards ?? 0,
         state: source.status,
         meta: libraryMeta(source),
         status: statusText(source),

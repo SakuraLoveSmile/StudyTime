@@ -13,6 +13,7 @@ import {
   getSource,
   insertDrafts,
   saveSourceText,
+  softDeleteCard,
   setLesson,
   sourceCounts,
   updateSource,
@@ -220,4 +221,24 @@ describe('P1-02 follow-up generation', () => {
     expect(db.select().from(cards).where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).all()).toHaveLength(1);
     expect(sourceCounts(sourceId, db)).toEqual({ cards: 2, pending: 1 });
   });
+});
+
+
+it('a soft-deleted follow-up card releases the parent chip and the unique key', async () => {
+  const { sourceId, parentId } = seed();
+  const client = fake();
+  await executeFollowup(sourceId, parentId, question, { db, client });
+  const first = db.select().from(cards).where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).get()!;
+  await adoptDrafts(sourceId, [first.id]);
+  expect(getLessonView(sourceId, 'read', db)!.sections.flatMap((section) => section.cards)
+    .find((card) => card.id === parentId)!.followupStates?.[0]).toEqual({ state: 'generated' });
+
+  expect(softDeleteCard(sourceId, first.id, db)?.deletedAt).toBeTruthy();
+  expect(getFollowupCard(sourceId, followupKey(parentId, question), db)).toBeNull();
+  expect(getLessonView(sourceId, 'read', db)!.sections.flatMap((section) => section.cards)
+    .find((card) => card.id === parentId)!.followupStates?.[0]).toEqual({ state: 'idle' });
+
+  updateSource(sourceId, { status: 'ready' }, db);
+  expect(await executeFollowup(sourceId, parentId, question, { db, client })).toEqual({ state: 'added' });
+  expect(getFollowupCard(sourceId, followupKey(parentId, question), db)?.status).toBe('pending');
 });

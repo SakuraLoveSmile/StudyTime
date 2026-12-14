@@ -12,8 +12,8 @@ export function FrameScreen({ view }: { view: FrameView }) {
   switch (shell.screen) {
     case 'today': screen = <TodayScreen view={view.today!} />; break;
     case 'import': screen = <ImportScreen view={view.import!} />; break;
-    case 'library': screen = <LibraryScreen view={view.library!} />; break;
-    case 'lesson': screen = <LessonScreen view={view.lesson!} initialOpen={view.lessonOpen} />; break;
+    case 'library': screen = <LibraryScreen view={view.library!} initialManage={view.manage} />; break;
+    case 'lesson': screen = <LessonScreen key={view.lesson!.sourceId} view={view.lesson!} initialOpen={view.lessonOpen} initialManage={view.manage} />; break;
     case 'review': screen = <ReviewScreen view={view.review!} />; break;
   }
   return <Shell view={shell}>{screen}</Shell>;

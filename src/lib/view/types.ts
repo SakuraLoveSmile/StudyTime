@@ -49,12 +49,19 @@ export interface ImportView {
   error?: { reason: FailReason };
 }
 
-export interface LibraryView { sourceCount: number; groups: { deck: DeckSummary; sources: SourceSummary[] }[] }
+export interface LibraryView {
+  sourceCount: number;
+  /** Every deck in creation order, empty ones included (SPEC §5.6, §5.7, §5.9). */
+  decks: DeckSummary[];
+  groups: { deck: DeckSummary; sources: SourceSummary[] }[];
+}
 
 export type Where = { kind: 'section'; n: number; title: string } | { kind: 'page'; page: number };
 export interface CardView {
   id: string; q: string; one: string; pts: string[]; deep: string; followups: string[];
   followupStates?: FollowupChipView[];
+  status: 'pending' | 'adopted';
+  paused: boolean;
   difficulty: 1 | 2 | 3; level: MasteryLevel; where: Where;
   quote: { before: string; text: string; after: string; verified: boolean };
 }
@@ -77,8 +84,17 @@ export interface ReviewView {
 
 export interface LessonOpen { cardId: string; tab: 'one' | 'pts' | 'deep'; source: boolean }
 
+export type ManageFrame =
+  | { kind: 'card-menu'; cardId: string }
+  | { kind: 'card-delete'; cardId: string }
+  | { kind: 'source-menu'; sourceId: string }
+  | { kind: 'rename-deck'; deckId: string; name?: string }
+  | { kind: 'delete-source'; sourceId: string }
+  | { kind: 'move-source'; sourceId: string };
+
 export interface FrameView {
   shell: ShellView;
   today?: TodayView; import?: ImportView; library?: LibraryView; lesson?: LessonView; review?: ReviewView;
   lessonOpen?: LessonOpen;   // 只给截帧路由用：还原 lesson-open / lesson-deep / lesson-source 的展开态
+  manage?: ManageFrame;      // 只给截帧路由用：还原管理菜单/对话框
 }

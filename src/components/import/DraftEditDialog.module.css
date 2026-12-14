@@ -48,7 +48,7 @@
   border-top: 1px solid var(--sx-line);
   padding-top: 12px;
 }
-.keys { color: var(--sx-mute); }
+.keys { font-size: var(--sx-text-sm); color: var(--sx-mute); }
 .saveFailed { color: var(--sx-bad); font-size: var(--sx-text-sm); font-weight: 600; }
 .buttons { display: flex; gap: 10px; margin-left: auto; }
 @media (max-width: 760px) {

@@ -6,5 +6,5 @@ export function libraryFixture(state: string): LibraryView {
     deck: deckSummary(data.decks.find(deck => deck.name === group.deck)!),
     sources: group.items.map(sourceSummary),
   }));
-  return { groups, sourceCount: groups.reduce((sum, group) => sum + group.sources.length, 0) };
+  return { decks: data.decks.map(deckSummary), groups, sourceCount: groups.reduce((sum, group) => sum + group.sources.length, 0) };
 }

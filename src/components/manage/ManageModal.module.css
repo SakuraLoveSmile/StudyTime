@@ -1,0 +1,99 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--sx-log-bg) 55%, transparent);
+  z-index: 40;
+}
+.dialog {
+  width: min(520px, 100%);
+  max-height: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 22px;
+  background: var(--sx-panel);
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-xl);
+  box-shadow: var(--sx-shadow-card);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-base);
+  line-height: 1.6;
+}
+.dialog .title { margin: 0; font-family: var(--sx-font-serif); font-weight: 700; font-size: var(--sx-text-xl); line-height: 1.3; }
+.body { display: grid; gap: 12px; align-content: start; overflow: auto; min-height: 0; min-width: 0; }
+.foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid var(--sx-line);
+  padding-top: 12px;
+  min-width: 0;
+}
+.keys { font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+.target {
+  background: var(--sx-soft);
+  border-left: 3px solid var(--sx-bad);
+  border-radius: 0 var(--sx-radius-md) var(--sx-radius-md) 0;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.warning { margin: 0; }
+.theme { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.field { display: grid; gap: 6px; }
+.label { font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.input, .select {
+  width: 100%;
+  min-height: 44px;
+  font-family: var(--sx-font-sans);
+  font-size: var(--sx-text-base);
+  color: var(--sx-ink);
+  background: var(--sx-soft);
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+}
+.input { height: 44px; line-height: 1.5; padding: 0 12px; }
+.select { appearance: none; width: 100%; height: 44px; padding: 0 12px; }
+.selectWrap { position: relative; display: grid; }
+/* SPEC §3: the arrow follows the selected label with a 10px gap instead of hugging the right edge. */
+.selectValue {
+  pointer-events: none;
+  position: absolute;
+  inset: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  background: var(--sx-soft);
+  border-radius: calc(var(--sx-radius-md) - 1px);
+  font-size: var(--sx-text-base);
+  line-height: 1.6;
+  color: var(--sx-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Generated text keeps the native select's own label the only text the DOM exposes. */
+.selectValue::before { content: attr(data-value); }
+.selectArrow {
+  flex: none;
+  /* The canvas draws a content-box 6px arrow with 1.5px strokes, i.e. 7.5px outside. */
+  width: 7.5px;
+  height: 7.5px;
+  border-right: 1.5px solid var(--sx-mute);
+  border-bottom: 1.5px solid var(--sx-mute);
+  transform: translateY(-2px) rotate(45deg);
+}
+.input:focus-visible, .select:focus-visible { outline: 2px solid var(--sx-accent); outline-offset: 1px; }
+.hint, .sourceLine { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.error { margin: 0; font-size: var(--sx-text-sm); font-weight: 600; color: var(--sx-bad); }
+@media (max-width: 760px) {
+  .dialog { padding: 16px; gap: 10px; }
+  .body { gap: 10px; }
+  .keys { display: none; }
+}

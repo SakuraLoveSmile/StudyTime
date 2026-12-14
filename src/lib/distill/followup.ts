@@ -80,7 +80,7 @@ export async function executeFollowup(
   const db = options.db ?? getDb();
   const source = getSource(sourceId, db);
   const parent = getCard(cardId, db);
-  if (!source || !parent || parent.sourceId !== sourceId || !parent.followups.includes(question)) {
+  if (!source || !parent || parent.sourceId !== sourceId || parent.deletedAt !== null || !parent.followups.includes(question)) {
     return { state: 'failed', reason: 'unexpected' };
   }
   if (parent.status !== 'adopted' && parent.status !== 'pending') {

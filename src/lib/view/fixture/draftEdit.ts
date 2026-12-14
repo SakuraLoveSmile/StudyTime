@@ -77,6 +77,8 @@ function cardView(id: keyof typeof p1.cards, sectionIdx: number): CardView {
     pts: [...card.pts],
     deep: card.deep,
     followups: [...card.fu],
+    status: 'adopted',
+    paused: false,
     difficulty: card.diff as CardView['difficulty'],
     level: card.mastery as CardView['level'],
     where: { kind: 'section', n: sectionIdx, title: card.sec },

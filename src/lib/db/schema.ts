@@ -135,6 +135,8 @@ export const cards = sqliteTable(
     createdAt: text('created_at').notNull(),
     editedAt: text('edited_at'),
     followupKey: text('followup_key'),
+    pausedAt: text('paused_at'),
+    deletedAt: text('deleted_at'),
     adoptedAt: text('adopted_at'),
     due: text('due'),
     stability: real('stability'),
@@ -151,7 +153,7 @@ export const cards = sqliteTable(
     index('cards_source_status_idx').on(table.sourceId, table.status),
     index('cards_status_due_idx').on(table.status, table.due),
     uniqueIndex('cards_followup_key_idx').on(table.sourceId, table.followupKey)
-      .where(sql`${table.followupKey} is not null and ${table.status} <> 'discarded'`),
+      .where(sql`${table.followupKey} is not null and ${table.status} <> 'discarded' and ${table.deletedAt} is null`),
   ],
 );
 

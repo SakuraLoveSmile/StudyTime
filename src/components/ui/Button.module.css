@@ -15,5 +15,6 @@
 }
 .primary { background: var(--sx-accent); color: var(--sx-on-accent); }
 .ghost { background: transparent; color: var(--sx-ink); border-color: var(--sx-line); }
+.danger { background: var(--sx-bad); color: var(--sx-on-accent); }
 .button:hover:not([aria-disabled=true]) { filter: brightness(1.08); }
 .button[aria-disabled=true] { opacity: .55; cursor: default; }
