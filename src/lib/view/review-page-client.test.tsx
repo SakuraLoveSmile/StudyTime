@@ -16,6 +16,8 @@ const card: ReviewCard = {
   pts: ['RDB', 'AOF'],
   deep: 'Details.',
   followups: [],
+  status: 'adopted',
+  paused: false,
   difficulty: 2,
   level: 2,
   where: { kind: 'section', n: 1, title: 'Persistence' },

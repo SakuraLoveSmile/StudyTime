@@ -29,3 +29,17 @@ it('passes through aggregate counts, queue totals, open cards and raw intervals'
   expect(fixtureView('library').library?.groups[0].sources[0].id).toBe(read.sourceId);
   expect(fixtureView('first-run').shell.due).toBe(0);
 });
+
+it('adapts the eight P1-03 management frames', () => {
+  const states = ['lesson-card-menu', 'lesson-card-paused', 'lesson-delete-card', 'library-source-menu', 'library-move-source', 'library-rename-deck', 'library-delete-source', 'today-empty-theme'];
+  for (const state of states) {
+    const frame = fixtureView(state);
+    expect(frame[frame.shell.screen]).toBeDefined();
+  }
+  expect(fixtureView('lesson-card-menu').manage).toEqual({ kind: 'card-menu', cardId: 'java-meta' });
+  expect(fixtureView('lesson-card-paused').lesson!.sections.flatMap((section) => section.cards)
+    .find((card) => card.id === 'java-meta')?.paused).toBe(true);
+  expect(fixtureView('library-source-menu').manage).toEqual({ kind: 'source-menu', sourceId: 'Redis 高频面试题 30 问' });
+  expect(fixtureView('library-rename-deck').manage).toMatchObject({ kind: 'rename-deck', deckId: 'React', name: 'Redis' });
+  expect(fixtureView('today-empty-theme').today!.decks.find((deck) => deck.name === 'React')).toMatchObject({ cards: 0, mastery: 0 });
+});

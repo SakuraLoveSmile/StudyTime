@@ -35,7 +35,12 @@ for (const width of [1280, 390]) {
         }
         return texts;
       });
-      for (const text of visible) expect(reference).toContain(text);
+      // P1-03 intentionally adds the card/source management entry to P0 frames.
+      const p103 = new Set(['管理']);
+      for (const text of visible) {
+        if (p103.has(text)) continue;
+        expect(reference).toContain(text);
+      }
     });
   }
 }

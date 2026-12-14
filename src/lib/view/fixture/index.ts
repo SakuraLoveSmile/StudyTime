@@ -7,6 +7,7 @@ import { lessonFixture } from './lesson';
 import { reviewFixture } from './review';
 import { draftEditImportFixture, draftEditLessonFixture } from './draftEdit';
 import { followupImportFixture, followupLessonFixture, followupLibraryFixture, followupReviewFixture } from './followup';
+import { manageFixture } from './manage';
 
 export function fixtureView(state: string): FrameView {
   const shell = shellFixture(state);
@@ -18,6 +19,10 @@ export function fixtureView(state: string): FrameView {
   if (state === 'review-fu-generating') return { shell, review: followupReviewFixture() };
   if (state === 'import-fu-draft') return { shell, import: followupImportFixture() };
   if (state === 'library-fu-pending') return { shell, library: followupLibraryFixture() };
+  if (state.startsWith('lesson-card-') || state === 'lesson-delete-card' ||
+    ['library-source-menu', 'library-move-source', 'library-rename-deck', 'library-delete-source', 'today-empty-theme'].includes(state)) {
+    return { shell, ...manageFixture(state) };
+  }
   switch (shell.screen) {
     case 'today': return { shell, today: todayFixture(state) };
     case 'import': return { shell, import: importFixture(state) };

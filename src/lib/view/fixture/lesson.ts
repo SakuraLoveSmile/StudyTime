@@ -8,6 +8,8 @@ export function cardFixture(id: string): CardView {
   if (!match) throw new Error(`Unknown fixture location: ${card.src.where}`);
   return {
     id, q: card.q, one: card.one, pts: [...card.pts], deep: card.deep, followups: [...card.fu],
+    status: 'adopted',
+    paused: false,
     difficulty: card.diff as CardView['difficulty'], level: card.mastery as CardView['level'],
     where: { kind: 'section', n: Number(match[1]), title: match[2] },
     quote: { before: card.src.before, text: card.src.quote, after: card.src.after, verified: true },

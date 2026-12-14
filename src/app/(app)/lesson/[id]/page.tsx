@@ -12,5 +12,5 @@ export default async function LessonPage({ params, searchParams }: {
   const { view } = await searchParams;
   const lesson = getLessonView(id, view === 'cheat' ? 'cheat' : 'read');
   if (!lesson) notFound();
-  return <LessonScreen view={lesson} />;
+  return <LessonScreen key={lesson.sourceId} view={lesson} />;
 }

@@ -5,8 +5,9 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '@/lib/db/client';
-import { cards, sources } from '@/lib/db/schema';
+import { cards, reviews, sources } from '@/lib/db/schema';
 import { seedEmptyDatabase } from '../../../scripts/seed';
+import { deleteSource, moveSource, setCardPaused, softDeleteCard } from '@/lib/db/repo';
 import {
   getDue,
   getLessonView,
@@ -113,4 +114,65 @@ describe('live view adapters', () => {
     db.update(cards).set({ due: new Date(2026, 11, 20, 9).toISOString() }).where(eq(cards.id, queued.id)).run();
     expect(getReviewQueue(now, db).queue.map((card) => card.id)).not.toContain(queued.id);
   });
+});
+
+
+it('pauses a card out of due/forecast/queue while keeping lesson, source and mastery counts', () => {
+  const before = getTodayView(now, db);
+  const queued = getReviewQueue(now, db).queue[0]!;
+  const sourceId = queued.sourceId;
+  const lessonBefore = getLessonView(sourceId, 'read', db)!;
+  const sourceBefore = getLibraryView(db).groups.flatMap((group) => group.sources).find((source) => source.id === sourceId)!;
+  const cardBefore = db.select().from(cards).where(eq(cards.id, queued.id)).get()!;
+
+  expect(setCardPaused(queued.id, true, db)?.pausedAt).toBeTruthy();
+  const after = getTodayView(now, db);
+  expect(after.due).toBe(before.due - 1);
+  expect(after.forecast[0]).toBe(before.forecast[0] - 1);
+  expect(getReviewQueue(now, db).queue.map((card) => card.id)).not.toContain(queued.id);
+  const lessonAfter = getLessonView(sourceId, 'read', db)!;
+  expect(lessonAfter.sections.flatMap((section) => section.cards).find((card) => card.id === queued.id)?.paused).toBe(true);
+  expect(lessonAfter.mastery).toEqual(lessonBefore.mastery);
+  const sourceAfter = getLibraryView(db).groups.flatMap((group) => group.sources).find((source) => source.id === sourceId)!;
+  expect(sourceAfter.cards).toBe(sourceBefore.cards);
+
+  setCardPaused(queued.id, false, db);
+  expect(getTodayView(now, db).due).toBe(before.due);
+  expect(cardBefore.id).toBe(queued.id);
+});
+
+it('soft-deletes a card from lesson, counts and queue while keeping the review rows', () => {
+  const source = db.select().from(sources).where(eq(sources.title, 'Redis 高频面试题 30 问')).get()!;
+  const lessonBefore = getLessonView(source.id, 'read', db)!;
+  const target = lessonBefore.sections[0]!.cards[0]!;
+  db.insert(reviews).values({ id: 'review-hidden', cardId: target.id, rating: 3, reviewedAt: now.toISOString() }).run();
+  const todayBefore = getTodayView(now, db);
+
+  expect(softDeleteCard(source.id, target.id, db)?.deletedAt).toBeTruthy();
+  const lessonAfter = getLessonView(source.id, 'read', db)!;
+  expect(lessonAfter.sections.flatMap((section) => section.cards).map((card) => card.id)).not.toContain(target.id);
+  expect(lessonAfter.mastery.total).toBe(lessonBefore.mastery.total - 1);
+  const sourceAfter = getLibraryView(db).groups.flatMap((group) => group.sources).find((row) => row.id === source.id)!;
+  expect(sourceAfter.cards).toBe(lessonBefore.mastery.total - 1);
+  expect(db.select().from(reviews).all().some((review) => review.id === 'review-hidden')).toBe(true);
+  expect(getTodayView(now, db).due).toBeLessThanOrEqual(todayBefore.due);
+});
+
+it('moves a source into another deck and hides a deck after its last source is deleted', () => {
+  const react = db.select().from(sources).where(eq(sources.title, 'React 状态管理清单')).get()!;
+  const redisDeck = db.select().from(sources).where(eq(sources.title, 'Redis 高频面试题 30 问')).get()!;
+  moveSource(react.id, redisDeck.deckId!, db);
+  const moved = getLibraryView(db);
+  expect(moved.groups.find((group) => group.deck.name === 'React')).toBeUndefined();
+  // B-MG-08/B-MG-13: the empty theme keeps its record and is still a move target, in creation order.
+  expect(moved.decks.map((deck) => deck.name)).toEqual(['Redis', '计算机网络', 'Java 并发', 'React']);
+  expect(moved.decks.find((deck) => deck.name === 'React')).toMatchObject({ cards: 0, mastery: 0 });
+  expect(moved.groups.find((group) => group.deck.name === 'Redis')!.sources.map((row) => row.title))
+    .toEqual(['Redis 高频面试题 30 问', 'React 状态管理清单']);
+
+  deleteSource(react.id, db);
+  const after = getLibraryView(db);
+  expect(after.sourceCount).toBe(6);
+  expect(after.groups.find((group) => group.deck.name === 'React')).toBeUndefined();
+  expect(getTodayView(now, db).decks.find((deck) => deck.name === 'React')).toMatchObject({ cards: 0, mastery: 0 });
 });

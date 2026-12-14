@@ -1,29 +1,38 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { closeDatabase, openDatabase, type Db } from './client';
+import { cards, reviews } from './schema';
 import {
   appendRunLog,
   createSource,
+  deleteSource,
   discardPendingDrafts,
   finishRun,
   getLatestRun,
   getLesson,
   getOrCreateDeck,
+  getFollowupCard,
   getSource,
   getSourceText,
   insertDrafts,
   listDecks,
   listSources,
   markInterruptedRuns,
+  moveSource,
   nameKey,
+  renameDeck,
   saveSourceText,
+  setCardPaused,
   setLesson,
+  softDeleteCard,
   sourceCounts,
   startRun,
   updateSource,
+  DeckNameConflictError,
   type NewDraft,
 } from './repo';
 
@@ -147,4 +156,73 @@ it('repo marks interrupted runs as failed on startup', () => {
   expect(getSource(running.id, db)).toMatchObject({ status: 'failed', failReason: 'unexpected' });
   expect(getLatestRun(running.id, db)).toMatchObject({ id: run.id, status: 'failed' });
   expect(getSource(done.id, db)?.status).toBe('ready');
+});
+function adoptedCard(sourceId: string) {
+  const card = insertDrafts(sourceId, [draft(1)], db)[0]!;
+  db.update(cards).set({ status: 'adopted', adoptedAt: new Date().toISOString() }).where(eq(cards.id, card.id)).run();
+  return card;
+}
+
+it('pauses and resumes adopted cards without changing source counts', () => {
+  const row = source();
+  updateSource(row.id, { status: 'ready' }, db);
+  const card = adoptedCard(row.id);
+  expect(setCardPaused(card.id, true, db)?.pausedAt).toBeTruthy();
+  expect(setCardPaused(card.id, false, db)?.pausedAt).toBeNull();
+  const pending = insertDrafts(row.id, [draft(2)], db)[0]!;
+  expect(setCardPaused(pending.id, true, db)).toBeNull();
+});
+
+it('soft-deletes adopted cards while keeping reviews and hiding follow-up keys', () => {
+  const row = source();
+  updateSource(row.id, { status: 'ready' }, db);
+  const card = adoptedCard(row.id);
+  db.update(cards).set({ followupKey: 'question-key' }).where(eq(cards.id, card.id)).run();
+  db.insert(reviews).values({ id: 'review-1', cardId: card.id, rating: 3, reviewedAt: new Date().toISOString() }).run();
+  expect(getFollowupCard(row.id, 'question-key', db)?.id).toBe(card.id);
+  expect(softDeleteCard(row.id, card.id, db)?.deletedAt).toBeTruthy();
+  expect(getFollowupCard(row.id, 'question-key', db)).toBeNull();
+  expect(sourceCounts(row.id, db)).toEqual({ cards: 0, pending: 0 });
+  expect(db.select().from(reviews).all()).toHaveLength(1);
+  expect(softDeleteCard(row.id, card.id, db)).toBeNull();
+});
+
+it('moves a source and renames a deck with name_key conflicts', () => {
+  const from = getOrCreateDeck('React', db);
+  const to = getOrCreateDeck('Redis', db);
+  getOrCreateDeck('Java 并发', db);
+  const row = createSource({ kind: 'web', title: '迁移来源', deckId: from.id }, db);
+  updateSource(row.id, { status: 'ready' }, db);
+  expect(moveSource(row.id, to.id, db).deckId).toBe(to.id);
+  expect(() => moveSource(row.id, 'missing', db)).toThrow('deck not found');
+  expect(renameDeck(from.id, ' React 架构 ', db)).toMatchObject({ name: 'React 架构', nameKey: 'react 架构' });
+  expect(() => renameDeck(from.id, 'redis', db)).toThrow(DeckNameConflictError);
+  expect(() => renameDeck(from.id, '  ', db)).toThrow('invalid deck name');
+});
+
+it('deletes a source with all child rows and its PDF file', () => {
+  const row = createSource({ kind: 'pdf', title: '待删 PDF', fileName: 'x.pdf' }, db);
+  updateSource(row.id, { status: 'ready' }, db);
+  saveSourceText(row.id, '一段原文', [{ title: '整篇', start: 0, end: 4 }], db);
+  setLesson(row.id, ['一', '二', '三'], [{ title: '整篇' }], db);
+  const card = adoptedCard(row.id);
+  db.insert(reviews).values({ id: 'review-del', cardId: card.id, rating: 4, reviewedAt: new Date().toISOString() }).run();
+  startRun(row.id, db);
+  const files = join(dir, 'files');
+  mkdirSync(files);
+  writeFileSync(join(files, `${row.id}.pdf`), 'pdf');
+  expect(deleteSource(row.id, db, files)).toMatchObject({ id: row.id });
+  expect(getSource(row.id, db)).toBeNull();
+  expect(db.select().from(cards).all()).toHaveLength(0);
+  expect(db.select().from(reviews).all()).toHaveLength(0);
+  expect(getSourceText(row.id, db)).toBeNull();
+  expect(existsSync(join(files, `${row.id}.pdf`))).toBe(false);
+});
+
+it('refuses to move or delete a running source', () => {
+  const deck = getOrCreateDeck('Redis', db);
+  const row = createSource({ kind: 'web', title: '运行中', deckId: deck.id }, db);
+  expect(row.status).toBe('running');
+  expect(() => moveSource(row.id, deck.id, db)).toThrow('source is running');
+  expect(() => deleteSource(row.id, db)).toThrow('source is running');
 });

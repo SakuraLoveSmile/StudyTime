@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { deckNameValid, nameKey } from '@/lib/derive/deck-name';
 import { nonWhitespaceChars } from '@/lib/ingest/normalize';
 import type { FailReason, LogLine, Material, Where } from '@/lib/view/types';
 import { getDb, nowIso, type Db } from './client';
@@ -8,6 +11,7 @@ import {
   decks,
   lessonSections,
   lessons,
+  reviews,
   runs,
   sourceSections,
   sourceTexts,
@@ -23,9 +27,13 @@ import {
   type SourceStatus,
 } from './schema';
 
-/** 主题去重用的键：去掉首尾空格、小写（SPEC §5.8）。 */
-export function nameKey(name: string): string {
-  return name.trim().toLowerCase();
+export { nameKey };
+
+export class DeckNameConflictError extends Error {
+  constructor() {
+    super('deck name conflict');
+    this.name = 'DeckNameConflictError';
+  }
 }
 
 export function getOrCreateDeck(name: string, db: Db = getDb()): Deck {
@@ -237,6 +245,8 @@ export function insertDrafts(sourceId: string, drafts: NewDraft[], db: Db = getD
     createdAt,
     editedAt: null,
     followupKey: null,
+    pausedAt: null,
+    deletedAt: null,
     adoptedAt: null,
     due: null,
     stability: null,
@@ -257,6 +267,99 @@ export function getCard(id: string, db: Db = getDb()): Card | null {
   return db.select().from(cards).where(eq(cards.id, id)).get() ?? null;
 }
 
+
+/** Pause/resume an adopted, non-deleted card. Returns null when the card is not manageable. */
+export function setCardPaused(cardId: string, paused: boolean, db: Db = getDb()): Card | null {
+  const result = db
+    .update(cards)
+    .set({ pausedAt: paused ? nowIso() : null })
+    .where(and(eq(cards.id, cardId), eq(cards.status, 'adopted'), isNull(cards.deletedAt)))
+    .run() as { changes: number };
+  if (result.changes === 0) return null;
+  return getCard(cardId, db);
+}
+
+/** Soft-delete an adopted card; reviews stay in the database but are hidden by view queries. */
+export function softDeleteCard(sourceId: string, cardId: string, db: Db = getDb()): Card | null {
+  const result = db
+    .update(cards)
+    .set({ deletedAt: nowIso() })
+    .where(and(
+      eq(cards.sourceId, sourceId),
+      eq(cards.id, cardId),
+      eq(cards.status, 'adopted'),
+      isNull(cards.deletedAt),
+    ))
+    .run() as { changes: number };
+  if (result.changes === 0) return null;
+  return getCard(cardId, db);
+}
+
+/** Rename the whole deck; name_key must stay unique (P0 §5.8). */
+export function renameDeck(deckId: string, name: string, db: Db = getDb()): Deck {
+  const trimmed = name.trim();
+  if (!deckNameValid(trimmed)) throw new Error('invalid deck name');
+  const deck = db.select().from(decks).where(eq(decks.id, deckId)).get();
+  if (!deck) throw new Error('deck not found');
+  const key = nameKey(trimmed);
+  const conflict = db
+    .select()
+    .from(decks)
+    .where(and(eq(decks.nameKey, key), ne(decks.id, deckId)))
+    .get();
+  if (conflict) throw new DeckNameConflictError();
+  if (deck.name === trimmed && deck.nameKey === key) return deck;
+  try {
+    db.update(decks).set({ name: trimmed, nameKey: key }).where(eq(decks.id, deckId)).run();
+  } catch (error) {
+    if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') throw new DeckNameConflictError();
+    throw error;
+  }
+  const updated = db.select().from(decks).where(eq(decks.id, deckId)).get();
+  if (!updated) throw new Error('deck not found');
+  return updated;
+}
+
+/** Move one non-running source to another existing deck; cards and due dates are untouched. */
+export function moveSource(sourceId: string, deckId: string, db: Db = getDb()): Source {
+  const source = getSource(sourceId, db);
+  if (!source) throw new Error('source not found');
+  if (source.status === 'running') throw new Error('source is running');
+  const deck = db.select().from(decks).where(eq(decks.id, deckId)).get();
+  if (!deck) throw new Error('deck not found');
+  if (source.deckId === deckId) return source;
+  db.update(sources).set({ deckId }).where(eq(sources.id, sourceId)).run();
+  return getSource(sourceId, db) ?? source;
+}
+
+/**
+ * Hard-delete a source and its child rows in one transaction (P0 FK cascades),
+ * then remove data/files/<sourceId>.pdf when present. Running sources are refused.
+ */
+export function deleteSource(
+  sourceId: string,
+  db: Db = getDb(),
+  filesDir = join(process.cwd(), 'data', 'files'),
+): Source {
+  const source = getSource(sourceId, db);
+  if (!source) throw new Error('source not found');
+  if (source.status === 'running') throw new Error('source is running');
+  db.transaction((tx) => {
+    const owned = tx.select({ id: cards.id }).from(cards).where(eq(cards.sourceId, sourceId)).all();
+    const ids = owned.map((card) => card.id);
+    if (ids.length > 0) tx.delete(reviews).where(inArray(reviews.cardId, ids)).run();
+    tx.delete(cards).where(eq(cards.sourceId, sourceId)).run();
+    tx.delete(lessonSections).where(eq(lessonSections.sourceId, sourceId)).run();
+    tx.delete(lessons).where(eq(lessons.sourceId, sourceId)).run();
+    tx.delete(sourceSections).where(eq(sourceSections.sourceId, sourceId)).run();
+    tx.delete(sourceTexts).where(eq(sourceTexts.sourceId, sourceId)).run();
+    tx.delete(runs).where(eq(runs.sourceId, sourceId)).run();
+    tx.delete(sources).where(eq(sources.id, sourceId)).run();
+  });
+  if (source.kind === 'pdf') rmSync(join(filesDir, `${sourceId}.pdf`), { force: true });
+  return source;
+}
+
 /** Active (pending or adopted) card for a follow-up key; discarded rows do not block regeneration. */
 export function getFollowupCard(sourceId: string, followupKeyValue: string, db: Db = getDb()): Card | null {
   return db
@@ -266,6 +369,7 @@ export function getFollowupCard(sourceId: string, followupKeyValue: string, db: 
       eq(cards.sourceId, sourceId),
       eq(cards.followupKey, followupKeyValue),
       ne(cards.status, 'discarded'),
+      isNull(cards.deletedAt),
     ))
     .get() ?? null;
 }
@@ -306,6 +410,8 @@ export function insertFollowupDraft(sourceId: string, draft: NewFollowupDraft, d
       createdAt: nowIso(),
       editedAt: null,
       followupKey: draft.followupKey,
+      pausedAt: null,
+      deletedAt: null,
       adoptedAt: null,
       due: null,
       stability: null,
@@ -411,7 +517,7 @@ export function sourceCounts(sourceId: string, db: Db = getDb()): SourceCounts {
   const rows = db
     .select({ status: cards.status, count: sql<number>`count(*)` })
     .from(cards)
-    .where(eq(cards.sourceId, sourceId))
+    .where(and(eq(cards.sourceId, sourceId), isNull(cards.deletedAt)))
     .groupBy(cards.status)
     .all();
   const pending = rows.find((row) => row.status === 'pending')?.count ?? 0;
@@ -431,7 +537,7 @@ export function listSources(db: Db = getDb()): SourceListing[] {
   const counted = db
     .select({ sourceId: cards.sourceId, status: cards.status, count: sql<number>`count(*)` })
     .from(cards)
-    .where(inArray(cards.status, ['pending', 'adopted']))
+    .where(and(inArray(cards.status, ['pending', 'adopted']), isNull(cards.deletedAt)))
     .groupBy(cards.sourceId, cards.status)
     .all();
   return rows.map((row) => {

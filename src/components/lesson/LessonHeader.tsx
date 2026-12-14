@@ -10,7 +10,7 @@ export function LessonHeader({ view }: { view: LessonView }) {
   return <header className={styles.header}>
     <div className={styles.intro}>
       <p data-testid="ls-crumb">{lessonCrumb(view)}</p>
-      <h1 data-testid="ls-title">{view.title}</h1>
+      <h1 data-testid="ls-title" tabIndex={-1}>{view.title}</h1>
       <p data-testid="ls-src">{lessonSource(view)}</p>
     </div>
     <div className={styles.segment} data-testid="ls-view">
