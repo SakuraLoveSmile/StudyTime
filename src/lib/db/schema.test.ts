@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -35,6 +35,7 @@ it('schema migrates an empty database into every table', () => {
     'lesson_sections',
     'cards',
     'reviews',
+    'settings',
   ]) {
     expect(tables).toContain(table);
   }
@@ -46,6 +47,24 @@ it('schema migrates an empty database into every table', () => {
       'sources_created_at_idx',
     ]),
   );
+});
+
+it('creates the settings singleton columns and applies every journaled migration', () => {
+  const columns = db.$client.prepare('pragma table_info(settings)').all() as {
+    name: string; notnull: number; dflt_value: string | null; pk: number;
+  }[];
+  expect(columns.map((column) => column.name)).toEqual([
+    'id', 'theme', 'font_scale', 'daily_new_limit', 'max_interval_days', 'model_id', 'updated_at',
+  ]);
+  expect(columns.find((column) => column.name === 'id')).toMatchObject({ pk: 1 });
+  expect(columns.find((column) => column.name === 'theme')).toMatchObject({ notnull: 1, dflt_value: "'system'" });
+  expect(columns.find((column) => column.name === 'font_scale')).toMatchObject({ notnull: 1, dflt_value: '1' });
+  expect(columns.find((column) => column.name === 'daily_new_limit')).toMatchObject({ notnull: 1, dflt_value: '20' });
+  expect(columns.find((column) => column.name === 'max_interval_days')).toMatchObject({ notnull: 1, dflt_value: '365' });
+  expect(columns.find((column) => column.name === 'model_id')).toMatchObject({ notnull: 0 });
+  const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')) as { entries: unknown[] };
+  const applied = db.$client.prepare('select count(*) as count from "__drizzle_migrations"').get() as { count: number };
+  expect(applied.count).toBe(journal.entries.length);
 });
 
 it('schema turns foreign keys on and enforces them', () => {

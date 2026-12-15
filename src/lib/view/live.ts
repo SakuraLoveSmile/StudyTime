@@ -1,8 +1,11 @@
 import { inArray } from 'drizzle-orm';
 import { getDb, type Db } from '@/lib/db/client';
-import { getLesson, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
+import { getLesson, getSettings, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
 import { cards, decks, lessonSections, reviews } from '@/lib/db/schema';
+import { t } from '@/copy/zh-CN';
 import { followupKey } from '@/lib/followup/key';
+import { resolveModelId } from '@/lib/distill/model';
+import { MODEL_PRESETS } from '@/lib/settings/schema';
 import type { FollowupChipView } from '@/lib/followup/types';
 import type { Card } from '@/lib/db/schema';
 import type {
@@ -12,6 +15,7 @@ import type {
   LibraryView,
   ReviewCard,
   Screen,
+  SettingsView,
   ShellView,
   SourceSummary,
   TodayView,
@@ -25,6 +29,7 @@ import {
   localDayKey,
   masteryLevel,
   masteryPercent,
+  newCardsFirstRatedToday,
   streakAndHeat,
 } from '@/lib/srs/stats';
 
@@ -143,11 +148,54 @@ export function getDue(now = new Date(), db: Db = getDb()): number {
     db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
     cardRows,
   );
-  return dueCounts(statsCards(queuedCards(cardRows)), reviewRows, now).due;
+  const { dailyNewLimit } = getSettings(db);
+  return dueCounts(statsCards(queuedCards(cardRows)), reviewRows, now, dailyNewLimit).due;
 }
 
 export function getShellView(screen: Screen, now = new Date(), db: Db = getDb()): ShellView {
   return { screen, due: getDue(now, db) };
+}
+
+
+export function getSettingsView(now = new Date(), db: Db = getDb()): SettingsView {
+  ensureStartup(db);
+  const settings = getSettings(db);
+  const cardRows = db.select().from(cards).all();
+  const queue = queuedCards(cardRows);
+  const reviewRows = visibleReviews(
+    db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
+    cardRows,
+  );
+  const stats = statsCards(queue);
+  const counts = dueCounts(stats, reviewRows, now, settings.dailyNewLimit);
+  const eligibleNew = stats.filter((card) => card.status === 'adopted' && (card.state ?? 0) === 0).length;
+  const learnedNewToday = newCardsFirstRatedToday(reviewRows, now);
+  const effectiveModelId = resolveModelId(settings.modelId);
+  return {
+    theme: settings.theme,
+    fontScale: settings.fontScale,
+    dailyNewLimit: settings.dailyNewLimit,
+    dailyNewDraft: String(settings.dailyNewLimit),
+    dailyNewError: '',
+    maxIntervalDays: settings.maxIntervalDays,
+    modelId: effectiveModelId,
+    modelDraft: effectiveModelId,
+    modelFetch: 'idle',
+    modelOptions: [...MODEL_PRESETS],
+    modelHintKind: 'idle',
+    modelHintError: '',
+    status: '',
+    statusText: t('settings.status.idle'),
+    feedbackText: '',
+    today: {
+      due: counts.due,
+      reviewDue: counts.reviewDue,
+      learnedNewToday,
+      eligibleNew,
+    },
+    presets: [...MODEL_PRESETS],
+    models: [],
+  };
 }
 
 export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
@@ -161,7 +209,8 @@ export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
     cardRows,
   );
   const stats = statsCards(queue);
-  const counts = dueCounts(stats, reviewRows, now);
+  const { dailyNewLimit } = getSettings(db);
+  const counts = dueCounts(stats, reviewRows, now, dailyNewLimit);
   const { streak, heat } = streakAndHeat(reviewRows, now);
   return {
     now: now.toISOString(),
@@ -172,7 +221,7 @@ export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
     dueTomorrow: counts.dueTomorrow,
     streak,
     heat,
-    forecast: forecastCounts(stats, reviewRows, now),
+    forecast: forecastCounts(stats, reviewRows, now, dailyNewLimit),
     decks: deckSummaries(db, visible, sourceRows),
     recent: sourceRows.slice(0, 3).map(sourceSummary),
   };
@@ -282,6 +331,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
   const deckById = new Map(deckRows.map((deck) => [deck.id, deck]));
   const sectionRows = db.select().from(lessonSections).all();
   const sectionById = new Map(sectionRows.map((section) => [section.id, section]));
+  const { dailyNewLimit } = getSettings(db);
 
   const queue = buildReviewQueue(
     cardRows.map((card) => ({
@@ -296,6 +346,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     })),
     reviewRows,
     now,
+    dailyNewLimit,
   );
 
   const byId = new Map(cardRows.map((card) => [card.id, card]));
@@ -330,6 +381,6 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     };
   }
 
-  const counts = dueCounts(statsCards(cardRows), reviewRows, now);
+  const counts = dueCounts(statsCards(cardRows), reviewRows, now, dailyNewLimit);
   return { queue: cardsOut, nextDue: counts.dueTomorrow, srs };
 }

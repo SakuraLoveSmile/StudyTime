@@ -4,6 +4,14 @@ import { join } from 'node:path';
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { deckNameValid, nameKey } from '@/lib/derive/deck-name';
 import { nonWhitespaceChars } from '@/lib/ingest/normalize';
+import {
+  DEFAULT_SETTINGS,
+  parseSettingsPatch,
+  type FontScale,
+  type MaxIntervalDays,
+  type SettingsField,
+  type SettingsValues,
+} from '@/lib/settings/schema';
 import type { FailReason, LogLine, Material, Where } from '@/lib/view/types';
 import { getDb, nowIso, type Db } from './client';
 import {
@@ -13,6 +21,7 @@ import {
   lessons,
   reviews,
   runs,
+  settings,
   sourceSections,
   sourceTexts,
   sources,
@@ -51,6 +60,60 @@ export function listDecks(db: Db = getDb()): Deck[] {
     .from(decks)
     .orderBy(decks.createdAt, sql`decks.rowid`)
     .all();
+}
+
+export type SettingsUpdateResult =
+  | { ok: true; settings: SettingsValues }
+  | { ok: false; field: SettingsField; reason: 'invalid' };
+
+/** Read the singleton settings row; absent row returns defaults without writing. */
+export function getSettings(db: Db = getDb()): SettingsValues {
+  const row = db.select().from(settings).where(eq(settings.id, 1)).get();
+  if (!row) return { ...DEFAULT_SETTINGS };
+  return {
+    theme: row.theme,
+    fontScale: row.fontScale as FontScale,
+    dailyNewLimit: row.dailyNewLimit,
+    maxIntervalDays: row.maxIntervalDays as MaxIntervalDays,
+    modelId: row.modelId ?? null,
+  };
+}
+
+function writeSettings(values: SettingsValues, db: Db): SettingsValues {
+  const updatedAt = nowIso();
+  const row = { id: 1, ...values, updatedAt };
+  db.insert(settings).values(row).onConflictDoUpdate({
+    target: settings.id,
+    set: {
+      theme: row.theme,
+      fontScale: row.fontScale,
+      dailyNewLimit: row.dailyNewLimit,
+      maxIntervalDays: row.maxIntervalDays,
+      modelId: row.modelId,
+      updatedAt,
+    },
+  }).run();
+  return { ...values };
+}
+
+/** Merge one validated patch into the singleton row; invalid patches leave the database untouched. */
+export function updateSettings(patch: unknown, db: Db = getDb()): SettingsUpdateResult {
+  const parsed = parseSettingsPatch(patch);
+  if (!parsed.ok) return { ok: false, field: parsed.field, reason: parsed.reason };
+  const current = getSettings(db);
+  const merged: SettingsValues = { ...current, ...parsed.patch };
+  writeSettings(merged, db);
+  return { ok: true, settings: merged };
+}
+
+/** Persist a complete validated settings snapshot (used for sequenced resets that preserve newer fields). */
+export function replaceSettings(values: SettingsValues, db: Db = getDb()): SettingsValues {
+  return writeSettings({ ...values }, db);
+}
+
+/** Restore all five settings to defaults, including clearing the model override. */
+export function resetSettings(db: Db = getDb()): SettingsValues {
+  return writeSettings({ ...DEFAULT_SETTINGS }, db);
 }
 
 export interface NewSource {

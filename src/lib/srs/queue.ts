@@ -26,7 +26,12 @@ function endOfToday(now: Date): Date {
  * SPEC §5.15 / OD5: due reviews oldest first, then new cards in import order
  * up to the remaining daily new-card allowance. Review ratings are not capped.
  */
-export function buildReviewQueue(cards: QueueCard[], reviews: QueueReview[], now: Date): QueueCard[] {
+export function buildReviewQueue(
+  cards: QueueCard[],
+  reviews: QueueReview[],
+  now: Date = new Date(),
+  dailyNewLimit = NEW_CARDS_PER_DAY,
+): QueueCard[] {
   const end = endOfToday(now);
   const reviewsDue = cards
     .filter((card) => card.status === 'adopted')
@@ -37,7 +42,7 @@ export function buildReviewQueue(cards: QueueCard[], reviews: QueueReview[], now
       a.createdAt.localeCompare(b.createdAt) ||
       a.id.localeCompare(b.id));
 
-  const remaining = Math.max(0, NEW_CARDS_PER_DAY - newCardsFirstRatedToday(reviews, now));
+  const remaining = Math.max(0, dailyNewLimit - newCardsFirstRatedToday(reviews, now));
   const newCards = cards
     .filter((card) => card.status === 'adopted' && (card.state ?? 0) === 0)
     .toSorted((a, b) =>

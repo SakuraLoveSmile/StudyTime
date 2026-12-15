@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Rating } from '@/lib/derive/review';
 import { getDb } from '@/lib/db/client';
+import { getSettings } from '@/lib/db/repo';
 import { cards, reviews } from '@/lib/db/schema';
 import { applyRating } from '@/lib/srs/scheduler';
 import { dueCounts } from '@/lib/srs/stats';
@@ -15,6 +16,7 @@ export async function rate(cardId: string, rating: number): Promise<{ dueTomorro
   }
   const db = getDb();
   const now = new Date();
+  const { dailyNewLimit, maxIntervalDays } = getSettings(db);
   let dueTomorrow = 0;
 
   db.transaction((tx) => {
@@ -22,7 +24,7 @@ export async function rate(cardId: string, rating: number): Promise<{ dueTomorro
     if (!card) throw new Error('card not found');
     if (card.status !== 'adopted') throw new Error('card is not adopted');
 
-    const result = applyRating(card, rating as Rating, now);
+    const result = applyRating(card, rating as Rating, now, { maxIntervalDays });
     tx.update(cards).set(result.card).where(eq(cards.id, cardId)).run();
     tx.insert(reviews).values({
       id: randomUUID(),
@@ -41,7 +43,7 @@ export async function rate(cardId: string, rating: number): Promise<{ dueTomorro
 
     const allCards = tx.select().from(cards).all();
     const allReviews = tx.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
-    dueTomorrow = dueCounts(allCards, allReviews, now).dueTomorrow;
+    dueTomorrow = dueCounts(allCards, allReviews, now, dailyNewLimit).dueTomorrow;
   });
 
   return { dueTomorrow };

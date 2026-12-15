@@ -11,6 +11,7 @@ import {
   lessons,
   reviews,
   runs,
+  settings,
   sourceSections,
   sourceTexts,
   sources,
@@ -178,6 +179,7 @@ const HISTORY_COUNTS = [5, 3, 7, 12, 4, 9, 30, 6, 2, 11, 5, 1];
 /** 删除演示库内容（按外键顺序），供 e2e 重置使用。 */
 export function resetDemo(db: Db): void {
   db.transaction((tx) => {
+    tx.delete(settings).run();
     tx.delete(reviews).run();
     tx.delete(cards).run();
     tx.delete(lessonSections).run();

@@ -8,7 +8,7 @@ export function Shell({ view, children }: { view: ShellView; children: ReactNode
   const current = view.screen === 'lesson' ? 'library' : view.screen;
   return (
     <div className={styles.app} data-testid="sh-app" data-screen={view.screen}>
-      <nav className={styles.side} data-testid="sh-side">
+      <nav className={styles.side} data-testid="sh-side" aria-label={t('nav.mainLabel')}>
         <div className={styles.logo} data-testid="sh-logo">
           <span className={styles.mark} data-testid="sh-logo-mark">{t('app.mark')}</span>
           <span className={styles.name} data-testid="sh-logo-name">{t('app.name')}</span>

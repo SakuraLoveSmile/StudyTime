@@ -1,0 +1,523 @@
+{
+  "base": "greenfield (no existing UI)",
+  "now": {
+    "date": "12 月 3 日 · 周四"
+  },
+  "decks": [
+    {
+      "name": "Redis",
+      "cards": 34,
+      "mastery": 68
+    },
+    {
+      "name": "计算机网络",
+      "cards": 52,
+      "mastery": 85
+    },
+    {
+      "name": "Java 并发",
+      "cards": 47,
+      "mastery": 41
+    },
+    {
+      "name": "React",
+      "cards": 28,
+      "mastery": 22
+    }
+  ],
+  "today": {
+    "due": 23,
+    "reviewCount": 18,
+    "newCount": 5,
+    "minutes": 12,
+    "streak": 12,
+    "heat": "0120310230120031201302013210302112031023012301200321012030213012210320130213021013201320123021320213123212321323",
+    "forecast": [
+      [
+        "今天",
+        23
+      ],
+      [
+        "周五",
+        18
+      ],
+      [
+        "周六",
+        11
+      ],
+      [
+        "周日",
+        14
+      ],
+      [
+        "周一",
+        9
+      ],
+      [
+        "周二",
+        12
+      ],
+      [
+        "周三",
+        9
+      ]
+    ],
+    "recent": [
+      {
+        "title": "深入理解 JVM 第 3 章.pdf",
+        "kind": "pdf",
+        "page": 41,
+        "pages": 68,
+        "status": "running",
+        "progress": 62
+      },
+      {
+        "title": "Redis 高频面试题 30 问",
+        "kind": "web",
+        "cards": 34,
+        "status": "ready"
+      },
+      {
+        "title": "TCP 连接管理图解",
+        "kind": "web",
+        "cards": 12,
+        "status": "ready"
+      }
+    ]
+  },
+  "todayEdge": {
+    "due": 1284,
+    "reviewCount": 1264,
+    "newCount": 20,
+    "minutes": 642,
+    "streak": 0,
+    "heat": "0120310230120031201302013210302112031023012301200321012030213012210320130213021013201320123021321200000000000000",
+    "forecast": [
+      [
+        "今天",
+        1284
+      ],
+      [
+        "周五",
+        96
+      ],
+      [
+        "周六",
+        40
+      ],
+      [
+        "周日",
+        18
+      ],
+      [
+        "周一",
+        7
+      ],
+      [
+        "周二",
+        3
+      ],
+      [
+        "周三",
+        0
+      ]
+    ],
+    "decks": [
+      {
+        "name": "分布式系统与一致性协议（Raft / Paxos / ZAB）",
+        "cards": 1206,
+        "mastery": 7
+      },
+      {
+        "name": "Redis",
+        "cards": 34,
+        "mastery": 100
+      },
+      {
+        "name": "计算机网络",
+        "cards": 52,
+        "mastery": 85
+      },
+      {
+        "name": "React",
+        "cards": 0,
+        "mastery": 0
+      }
+    ],
+    "recent": [
+      {
+        "title": "云原生架构白皮书（2026 版）第二部分：服务网格、可观测性与多集群流量治理.pdf",
+        "kind": "pdf",
+        "page": 3,
+        "pages": 212,
+        "status": "running",
+        "progress": 1
+      },
+      {
+        "title": "Kafka 面试题 50 问",
+        "kind": "web",
+        "cards": 61,
+        "status": "review",
+        "pending": 61
+      },
+      {
+        "title": "团队 Wiki：缓存设计规范",
+        "kind": "web",
+        "status": "failed",
+        "reason": "页面需要登录"
+      }
+    ]
+  },
+  "import": {
+    "url": "https://blog.example.dev/redis-interview-30",
+    "deck": "Redis",
+    "kind": "自动识别",
+    "size": "标准",
+    "log": [
+      {
+        "s": "ok",
+        "k": "抓取页面",
+        "d": "redis-interview-30 · 48.2 KB",
+        "t": "0.8s"
+      },
+      {
+        "s": "ok",
+        "k": "提取正文",
+        "d": "去除导航与广告 · 6,214 字 · 9 个章节",
+        "t": "0.3s"
+      },
+      {
+        "s": "ok",
+        "k": "识别素材",
+        "d": "面试题集 · 检测到 30 道题",
+        "t": "2.1s"
+      },
+      {
+        "s": "ok",
+        "k": "萃取卡片",
+        "d": "34 张（30 问答 + 4 知识点）",
+        "t": "41.6s"
+      },
+      {
+        "s": "warn",
+        "k": "引用校验",
+        "d": "33/34 通过 · 1 张需要你确认",
+        "t": "0.1s"
+      },
+      {
+        "s": "ok",
+        "k": "生成课程页",
+        "d": "目录 5 节 · 三句话总结",
+        "t": "0.2s"
+      }
+    ],
+    "runningLine": {
+      "s": "run",
+      "k": "萃取卡片",
+      "d": "第 5/9 块 · 已生成 18 张",
+      "t": ""
+    },
+    "summary": {
+      "seconds": "46.8",
+      "cost": "0.31"
+    },
+    "errorLine": {
+      "s": "err",
+      "k": "抓取页面",
+      "d": "HTTP 403 · 页面可能需要登录",
+      "t": "1.4s"
+    },
+    "draftTotal": 34,
+    "drafts": [
+      {
+        "q": "Redis 为什么这么快？",
+        "a": "数据在内存里，命令单线程执行没有锁竞争，再加上 IO 多路复用。",
+        "quote": "单线程只是避免了锁竞争和上下文切换，真正的基础是所有数据都在内存中",
+        "verified": true
+      },
+      {
+        "q": "RDB 和 AOF 有什么区别？生产环境怎么选？",
+        "a": "RDB 是全量快照，AOF 记录写命令，生产常用混合持久化。",
+        "quote": "开启混合持久化后，AOF 重写时会先把当前数据以 RDB 格式写入文件开头",
+        "verified": true
+      },
+      {
+        "q": "缓存穿透、击穿、雪崩分别是什么？",
+        "a": "穿透查不存在的数据，击穿是热点 key 过期，雪崩是大量 key 同时失效。",
+        "quote": "缓存穿透指查询一个缓存和数据库中都不存在的数据",
+        "verified": true
+      },
+      {
+        "q": "Redis Cluster 为什么用 16384 个槽位？",
+        "a": "在心跳包里槽位位图的大小和集群规模之间取的折中。",
+        "quote": "作者选择 16384 是因为心跳包里的槽位位图只占 2KB",
+        "verified": false
+      }
+    ]
+  },
+  "library": [
+    {
+      "deck": "Redis",
+      "items": [
+        {
+          "title": "Redis 高频面试题 30 问",
+          "kind": "web",
+          "cards": 34,
+          "date": "12 月 1 日",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "deck": "计算机网络",
+      "items": [
+        {
+          "title": "TCP 连接管理图解",
+          "kind": "web",
+          "cards": 12,
+          "date": "11 月 28 日",
+          "status": "ready"
+        },
+        {
+          "title": "HTTP/2 与 HTTP/3 对比",
+          "kind": "web",
+          "cards": 16,
+          "date": "11 月 20 日",
+          "status": "ready"
+        },
+        {
+          "title": "计算机网络：自顶向下方法 第 3 章.pdf",
+          "kind": "pdf",
+          "cards": 24,
+          "date": "11 月 12 日",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "deck": "Java 并发",
+      "items": [
+        {
+          "title": "深入理解 JVM 第 3 章.pdf",
+          "kind": "pdf",
+          "date": "12 月 3 日",
+          "status": "running",
+          "progress": 62
+        },
+        {
+          "title": "AQS 源码笔记",
+          "kind": "text",
+          "cards": 47,
+          "date": "11 月 25 日",
+          "status": "review",
+          "pending": 5
+        }
+      ]
+    },
+    {
+      "deck": "React",
+      "items": [
+        {
+          "title": "React Fiber 架构解析",
+          "kind": "web",
+          "cards": 28,
+          "date": "11 月 18 日",
+          "status": "ready"
+        }
+      ]
+    }
+  ],
+  "lesson": {
+    "deck": "Redis",
+    "title": "Redis 高频面试题 30 问",
+    "origin": "blog.example.dev/redis-interview-30",
+    "materialType": "面试题集",
+    "date": "12 月 1 日",
+    "summary": [
+      "Redis 快在内存存储、单线程执行命令和 IO 多路复用。",
+      "持久化有 RDB 快照和 AOF 日志两种，生产常用混合持久化。",
+      "缓存三大问题：穿透（key 不存在）、击穿（热点 key 过期）、雪崩（大批 key 失效），各有解法。"
+    ],
+    "mastery": {
+      "mastered": 12,
+      "learning": 8,
+      "new": 10,
+      "total": 30
+    },
+    "sections": [
+      {
+        "id": "s1",
+        "title": "基础",
+        "count": 6,
+        "card": "redis-fast"
+      },
+      {
+        "id": "s2",
+        "title": "数据结构",
+        "count": 7,
+        "card": "zset"
+      },
+      {
+        "id": "s3",
+        "title": "持久化",
+        "count": 5,
+        "card": "rdb-aof"
+      },
+      {
+        "id": "s4",
+        "title": "高可用",
+        "count": 6,
+        "card": "sentinel"
+      },
+      {
+        "id": "s5",
+        "title": "缓存问题",
+        "count": 6,
+        "card": "cache-3"
+      }
+    ]
+  },
+  "cards": {
+    "redis-fast": {
+      "deck": "Redis",
+      "sec": "基础",
+      "q": "Redis 为什么这么快？",
+      "diff": 2,
+      "mastery": 2,
+      "one": "数据都在内存里，命令由单线程顺序执行、没有锁竞争，再配合 IO 多路复用和高效的数据结构。",
+      "pts": [
+        "内存读写，不走磁盘 IO",
+        "命令执行是单线程，省去锁和线程切换的开销",
+        "epoll 等 IO 多路复用，一个线程管理大量连接",
+        "SDS、跳表、listpack 等为场景定制的数据结构",
+        "6.0 起网络读写可开多线程，命令执行仍是单线程"
+      ],
+      "deep": "瓶颈通常在网络和内存，而不是 CPU。单线程也意味着一个慢命令会阻塞所有请求：`KEYS *` 换成 `SCAN`，删除大 key 用 `UNLINK` 异步释放。",
+      "fu": [
+        "Redis 6.0 为什么引入多线程？",
+        "单线程的 Redis 怎么利用多核？",
+        "什么是大 key，怎么发现和处理？"
+      ],
+      "src": {
+        "where": "第 1 节「Redis 基础」",
+        "before": "很多人以为 Redis 快是因为单线程，其实",
+        "quote": "单线程只是避免了锁竞争和上下文切换，真正的基础是所有数据都在内存中",
+        "after": "，再加上 IO 多路复用，一个线程就能处理成千上万的连接。"
+      }
+    },
+    "rdb-aof": {
+      "deck": "Redis",
+      "sec": "持久化",
+      "q": "RDB 和 AOF 有什么区别？生产环境怎么选？",
+      "diff": 2,
+      "mastery": 1,
+      "one": "RDB 是定时的全量快照，恢复快但可能丢掉最近一段数据；AOF 记录每条写命令，更安全但文件大、恢复慢。生产上常用两者结合的混合持久化。",
+      "pts": [
+        "RDB：fork 子进程写二进制快照，紧凑，适合备份和快速恢复",
+        "AOF：追加写命令日志，appendfsync 可选 always / everysec / no",
+        "everysec 是常用折中，宕机最多丢约 1 秒数据",
+        "AOF 会不断膨胀，靠 AOF 重写压缩",
+        "混合持久化（4.0+）：重写时先写 RDB 格式，再追加增量命令"
+      ],
+      "deep": "fork 依赖写时复制（COW）。实例内存很大或写入很密集时，fork 本身和被复制的内存页都会带来延迟尖刺。7.0 起 AOF 改为 base + incr 的多文件结构。",
+      "fu": [
+        "AOF 重写是怎么实现的？",
+        "fork 期间有大量写入会怎样？"
+      ],
+      "src": {
+        "where": "第 3 节「持久化」",
+        "before": "两种方式并不互斥。",
+        "quote": "开启混合持久化后，AOF 重写时会先把当前数据以 RDB 格式写入文件开头，之后的增量命令再以 AOF 格式追加",
+        "after": "，兼顾了恢复速度和数据安全。"
+      }
+    },
+    "cache-3": {
+      "deck": "Redis",
+      "sec": "缓存问题",
+      "q": "缓存穿透、击穿、雪崩分别是什么？怎么解决？",
+      "diff": 2,
+      "mastery": 0,
+      "one": "穿透是查根本不存在的数据，请求绕过缓存打到数据库；击穿是某个热点 key 过期的瞬间大量请求涌向数据库；雪崩是大量 key 同时过期或缓存整体不可用。",
+      "pts": [
+        "穿透：缓存空值、布隆过滤器、入口参数校验",
+        "击穿：互斥锁重建缓存、逻辑过期、热点 key 不过期",
+        "雪崩：过期时间加随机值、多级缓存、Redis 高可用、限流降级"
+      ],
+      "deep": "三者的区别在于多少 key、为什么失效：穿透是 key 本来就不存在，击穿是一个热点 key，雪崩是一大批 key。布隆过滤器只会把不存在误判成存在，位数组大小和哈希函数个数按数据量和可接受的误判率来选。",
+      "fu": [
+        "布隆过滤器的误判率怎么控制？",
+        "互斥锁重建缓存会不会让请求堆积？"
+      ],
+      "src": {
+        "where": "第 5 节「缓存问题」",
+        "before": "",
+        "quote": "缓存穿透指查询一个缓存和数据库中都不存在的数据，每次请求都会落到数据库上",
+        "after": "，攻击者可以利用这一点压垮数据库。"
+      }
+    },
+    "zset": {
+      "deck": "Redis",
+      "sec": "数据结构",
+      "q": "ZSet 的底层结构是什么？",
+      "diff": 2,
+      "mastery": 1,
+      "one": "元素少时用 listpack，元素多了改用跳表加哈希表。",
+      "pts": [
+        "元素个数和单个元素大小都较小时用 listpack",
+        "超过阈值后转为跳表 + 哈希表",
+        "跳表负责按分数有序遍历，哈希表负责按成员 O(1) 查分数"
+      ],
+      "deep": "阈值由 `zset-max-listpack-entries` 和 `zset-max-listpack-value` 控制。",
+      "fu": [
+        "跳表为什么不用红黑树？"
+      ],
+      "src": {
+        "where": "第 2 节「数据结构」",
+        "before": "",
+        "quote": "有序集合在元素较少时使用 listpack 编码，超过阈值后转换为跳表加哈希表",
+        "after": "。"
+      }
+    },
+    "sentinel": {
+      "deck": "Redis",
+      "sec": "高可用",
+      "q": "哨兵的作用是什么？",
+      "diff": 1,
+      "mastery": 2,
+      "one": "监控主从节点，主节点故障时自动选出新主，并通知客户端切换。",
+      "pts": [
+        "持续检查主从节点是否在线",
+        "多数哨兵认为主节点下线后发起故障转移",
+        "把新主地址通知给客户端"
+      ],
+      "deep": "客观下线需要达到 quorum 个哨兵同意，故障转移由选出的领头哨兵执行。",
+      "fu": [
+        "哨兵之间怎么选出领头哨兵？"
+      ],
+      "src": {
+        "where": "第 4 节「高可用」",
+        "before": "",
+        "quote": "哨兵负责监控、通知和自动故障转移",
+        "after": "。"
+      }
+    }
+  },
+  "review": {
+    "card": "rdb-aof",
+    "index": 7,
+    "total": 23,
+    "mine": "RDB 是快照，AOF 是日志，混合持久化两者都用",
+    "intervals": [
+      "10 分钟",
+      "1 天",
+      "3 天",
+      "8 天"
+    ],
+    "done": {
+      "count": 23,
+      "good": 18,
+      "tomorrow": 18
+    },
+    "nextDue": 18
+  }
+}

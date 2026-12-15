@@ -103,4 +103,22 @@ describe('SPEC 5.16 fixed Ebbinghaus ladder', () => {
     const zeroReview = fields({ state: 2, learningSteps: 0, stability: 30, scheduledDays: 30, reps: 5 });
     expect(previewIntervals(zeroReview, now)).toEqual([10 * MINUTE, 30 * DAY, 60 * DAY, 120 * DAY]);
   });
+
+  it('P1-04 clamps a 365-day card to a 120-day maximum on the next rating', () => {
+    const tier9 = fields({ state: 2, learningSteps: 9, stability: 365, scheduledDays: 365, reps: 8 });
+    const options = { maxIntervalDays: 120 as const };
+    expect(previewIntervals(tier9, now, options)).toEqual([10 * MINUTE, 120 * DAY, 120 * DAY, 120 * DAY]);
+
+    const again = applyRating(tier9, 1, now, options);
+    expect(again.card).toMatchObject({ learningSteps: 0, stability: 0, scheduledDays: 0 });
+    expect(new Date(again.card.due).getTime()).toBe(now.getTime() + 10 * MINUTE);
+
+    for (const rating of [2, 3, 4] as const) {
+      const applied = applyRating(tier9, rating, now, options);
+      expect(applied.card).toMatchObject({ learningSteps: 7, stability: 120, scheduledDays: 120 });
+      expect(new Date(applied.card.due).getTime()).toBe(now.getTime() + 120 * DAY);
+      expect(applied.log).toMatchObject({ scheduledDays: 120, stability: 120 });
+    }
+    expect(tier9.scheduledDays).toBe(365);
+  });
 });

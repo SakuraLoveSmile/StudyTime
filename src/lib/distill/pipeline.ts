@@ -9,6 +9,7 @@ import {
   discardPendingDrafts,
   finishRun,
   getOrCreateDeck,
+  getSettings,
   getSource,
   getSourceText,
   insertDrafts,
@@ -33,7 +34,7 @@ import { findQuote, quoteContext } from '@/lib/ingest/normalize';
 import { pageOfOffset, type ExtractedSource, type Section } from '@/lib/ingest/sections';
 import type { FailReason, LogLine, Material, Step } from '@/lib/view/types';
 import { createModelClient, ModelApiError, type ModelClient } from './client';
-import { DISTILL_CONCURRENCY, modelId } from './model';
+import { DISTILL_CONCURRENCY, resolveModelId } from './model';
 import { addUsage, costOf, ZERO_USAGE, type TokenUsage } from './pricing';
 import type { DistillCard, LessonOutput } from './schemas';
 import { chunkTarget, totalTarget, type CardSize } from './targets';
@@ -164,6 +165,7 @@ export async function executePipeline(
 ): Promise<void> {
   const db = options.db ?? getDb();
   const client = options.client ?? createModelClient();
+  const model = resolveModelId(getSettings(db).modelId);
   const notify = () => options.notify?.();
   const log: LogLine[] = [];
   const startedAt = new Map<number, number>();
@@ -210,7 +212,7 @@ export async function executePipeline(
     finishRun(runId, {
       status: 'failed',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log,
     }, db);
@@ -288,7 +290,7 @@ export async function executePipeline(
     progress({ progress: 10, pages: pdfPages ?? null });
 
     const classifyIndex = begin('classify');
-    const classified = await client.classify({ title: extracted.title, text: extracted.text });
+    const classified = await client.classify({ title: extracted.title, text: extracted.text }, { modelId: model });
     usage = addUsage(usage, classified.usage);
     const material: Material = input.kind === 'auto' ? classified.data.material : input.kind;
     let deckId = input.deckId ?? null;
@@ -323,7 +325,7 @@ export async function executePipeline(
           chunk: chunk.text,
           material,
           target,
-        });
+        }, { modelId: model });
         usage = addUsage(usage, result.usage);
         return { chunk, cards: result.data.cards };
       }));
@@ -396,7 +398,7 @@ export async function executePipeline(
         title: extracted.title,
         sections: extracted.sections.map(({ idx, title }) => ({ idx, title })),
         cards: inserted.map((card) => ({ id: card.id, q: card.q })),
-      });
+      }, { modelId: model });
       usage = addUsage(usage, lessonResult.usage);
       lessonData = lessonResult.data;
     } catch (error) {
@@ -441,7 +443,7 @@ export async function executePipeline(
     finishRun(runId, {
       status: 'done',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log,
     }, db);

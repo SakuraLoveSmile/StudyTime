@@ -157,6 +157,16 @@ export const cards = sqliteTable(
   ],
 );
 
+export const settings = sqliteTable('settings', {
+  id: integer('id').primaryKey(),
+  theme: text('theme', { enum: ['system', 'light', 'dark'] }).notNull().default('system'),
+  fontScale: real('font_scale').notNull().default(1),
+  dailyNewLimit: integer('daily_new_limit').notNull().default(20),
+  maxIntervalDays: integer('max_interval_days').notNull().default(365),
+  modelId: text('model_id'),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const reviews = sqliteTable(
   'reviews',
   {
@@ -184,3 +194,4 @@ export type SourceSection = typeof sourceSections.$inferSelect;
 export type Run = typeof runs.$inferSelect;
 export type LessonSection = typeof lessonSections.$inferSelect;
 export type Card = typeof cards.$inferSelect;
+export type SettingsRow = typeof settings.$inferSelect;

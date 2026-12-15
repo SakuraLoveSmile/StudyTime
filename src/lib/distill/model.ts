@@ -1,5 +1,7 @@
+import { DEFAULT_MODEL } from '@/lib/settings/schema';
+
+export { DEFAULT_MODEL };
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:3425/v1';
-export const DEFAULT_MODEL = 'group/token-plan';
 export const MAX_RETRIES = 3;
 export const DISTILL_CONCURRENCY = 4;
 
@@ -14,6 +16,13 @@ export function baseUrl(): string {
   return process.env.OPENAI_BASE_URL?.trim() || DEFAULT_BASE_URL;
 }
 
-export function modelId(): string {
+/** Priority: stored settings model ID > SHIXI_MODEL > built-in default. */
+export function resolveModelId(settingModelId?: string | null): string {
+  const stored = typeof settingModelId === 'string' ? settingModelId.trim() : '';
+  if (stored) return stored;
   return process.env.SHIXI_MODEL?.trim() || DEFAULT_MODEL;
+}
+
+export function modelId(): string {
+  return resolveModelId(null);
 }
