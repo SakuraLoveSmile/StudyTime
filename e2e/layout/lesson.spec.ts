@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import fixture from '../../docs/design/mvp/2026-12-03/fixtures/canvas-data.json' with { type: 'json' };
+import fixture from '../../src/lib/view/fixture/canvas-data.json' with { type: 'json' };
 
 for (const state of ['library','library-empty','lesson-read','lesson-open','lesson-deep','lesson-source','lesson-cheat']) {
   test(`S-27 ${state} fits at 390px with a single TOC row`, async ({ page }) => {

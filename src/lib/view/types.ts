@@ -1,8 +1,9 @@
 import type { FollowupChipView } from '@/lib/followup/types';
+import type { FontScale, MaxIntervalDays, Theme } from '@/lib/settings/schema';
 
 export type ISODate = string;            // 本地日期 YYYY-MM-DD
 export type ISODateTime = string;        // 本地时间 ISO 8601
-export type Screen = 'today' | 'import' | 'library' | 'lesson' | 'review';
+export type Screen = 'today' | 'import' | 'library' | 'lesson' | 'review' | 'settings';
 export type SourceKind = 'web' | 'pdf' | 'text';
 export type SourceStatus = 'ready' | 'running' | 'failed' | 'review';
 export type FailReason = 'noKey' | 'login' | 'unreachable' | 'tooLarge' | 'scanned' | 'thin' | 'api' | 'empty' | 'unexpected';
@@ -95,6 +96,35 @@ export type ManageFrame =
 export interface FrameView {
   shell: ShellView;
   today?: TodayView; import?: ImportView; library?: LibraryView; lesson?: LessonView; review?: ReviewView;
+  settings?: SettingsView;
   lessonOpen?: LessonOpen;   // 只给截帧路由用：还原 lesson-open / lesson-deep / lesson-source 的展开态
   manage?: ManageFrame;      // 只给截帧路由用：还原管理菜单/对话框
+}
+
+export interface SettingsToday {
+  due: number;
+  reviewDue: number;
+  learnedNewToday: number;
+  eligibleNew: number;
+}
+
+export interface SettingsView {
+  theme: Theme;
+  fontScale: FontScale;
+  dailyNewLimit: number;
+  dailyNewDraft: string;
+  dailyNewError: string;
+  maxIntervalDays: MaxIntervalDays;
+  modelId: string;
+  modelDraft: string;
+  modelFetch: 'idle' | 'fetching' | 'loaded' | 'error';
+  modelOptions: string[];
+  modelHintKind: 'idle' | 'fetching' | 'loaded' | 'error' | 'fetchError';
+  modelHintError: string;
+  status: string;
+  statusText: string;
+  feedbackText: string;
+  today: SettingsToday;
+  presets: string[];
+  models: string[];
 }

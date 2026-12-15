@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { designDir, manifest } from '../../scripts/frame-matrix';
-
-const inventory: Record<string, { els: { id: string; text: string }[] }> =
-  JSON.parse(readFileSync(join(designDir, 'inventory/inventory.json'), 'utf8'));
+import { manifest } from '../../scripts/frame-matrix';
+import { frameReference } from './frame-reference';
 
 for (const width of [1280, 390]) {
   for (const state of manifest.states) {
@@ -21,8 +17,8 @@ for (const width of [1280, 390]) {
       }).map(element => element.outerHTML));
       expect(images).toEqual([]);
 
-      // The inventory is the rendered text from the canvas at this width, including substitutions.
-      const reference = inventory[`app-${width}.${state}`].els.find(el => el.id === 'SH-APP')!.text;
+      // The snapshot is the rendered text from the P0 canvas at this width, including substitutions.
+      const reference = frameReference[`app-${width}.${state}`];
       const visible = await page.evaluate(() => {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const texts: string[] = [];
@@ -31,14 +27,16 @@ for (const width of [1280, 390]) {
           const parent = node.parentElement;
           if (!parent || parent.closest('script,style,template,option') || !parent.checkVisibility({ visibilityProperty: true })) continue;
           const text = node.textContent?.trim().replace(/\s+/g, ' ');
-          if (text) texts.push(text);
+          if (!text) continue;
+          // P1-04 adds only the fifth nav item「设置」; P1-03 adds「管理」only on card/source management buttons.
+          const allowedSettings = text === '设置' && !!parent.closest('[data-testid="sh-side"]');
+          const allowedManage = text === '管理' && !!parent.closest('[data-testid="mg-card-manage"], [data-testid="mg-source-manage"]');
+          if (allowedSettings || allowedManage) continue;
+          texts.push(text);
         }
         return texts;
       });
-      // P1-03 intentionally adds the card/source management entry to P0 frames.
-      const p103 = new Set(['管理']);
       for (const text of visible) {
-        if (p103.has(text)) continue;
         expect(reference).toContain(text);
       }
     });

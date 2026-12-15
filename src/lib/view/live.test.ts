@@ -4,15 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { t } from '@/copy/zh-CN';
 import { openDatabase, type Db } from '@/lib/db/client';
 import { cards, reviews, sources } from '@/lib/db/schema';
 import { seedEmptyDatabase } from '../../../scripts/seed';
-import { deleteSource, moveSource, setCardPaused, softDeleteCard } from '@/lib/db/repo';
+import { deleteSource, moveSource, setCardPaused, softDeleteCard, updateSettings } from '@/lib/db/repo';
 import {
   getDue,
   getLessonView,
   getLibraryView,
   getReviewQueue,
+  getSettingsView,
   getShellView,
   getTodayView,
 } from './live';
@@ -113,6 +115,103 @@ describe('live view adapters', () => {
     const queued = getReviewQueue(now, db).queue[0]!;
     db.update(cards).set({ due: new Date(2026, 11, 20, 9).toISOString() }).where(eq(cards.id, queued.id)).run();
     expect(getReviewQueue(now, db).queue.map((card) => card.id)).not.toContain(queued.id);
+  });
+
+  it('P1-04 injects dailyNewLimit into today counts, due and review queue', () => {
+    expect(getTodayView(now, db)).toMatchObject({ due: 23, newToday: 5 });
+    const sourceId = db.select().from(sources).all()[0]!.id;
+    const nowIso = now.toISOString();
+    db.insert(cards).values(Array.from({ length: 25 }, (_, i) => ({
+      id: `extra-new-${i}`,
+      sourceId,
+      idx: 100 + i,
+      q: `q${i}`,
+      one: `a${i}`,
+      pts: [],
+      deep: '',
+      followups: [],
+      difficulty: 1,
+      kind: 'qa' as const,
+      quote: `q${i}`,
+      quoteVerified: true,
+      whereKind: 'section' as const,
+      whereN: 1,
+      whereTitle: '基础',
+      status: 'adopted' as const,
+      createdAt: nowIso,
+      due: nowIso,
+      stability: 0,
+      scheduledDays: 0,
+      learningSteps: 0,
+      reps: 0,
+      state: 0,
+    }))).run();
+    expect(getTodayView(now, db)).toMatchObject({ due: 38, newToday: 20, forecast: [38, 18, 8, 8, 6, 6, 5] });
+    updateSettings({ dailyNewLimit: 30 }, db);
+    expect(getTodayView(now, db)).toMatchObject({ due: 48, newToday: 30, forecast: [48, 18, 8, 8, 6, 6, 5] });
+    expect(getDue(now, db)).toBe(48);
+    expect(getReviewQueue(now, db).queue).toHaveLength(48);
+    updateSettings({ dailyNewLimit: 5 }, db);
+    expect(getTodayView(now, db)).toMatchObject({ due: 23, newToday: 5 });
+  });
+
+  it('P1-04 getSettingsView exposes production defaults, today counts and model env fallback', () => {
+    const savedModel = process.env.SHIXI_MODEL;
+    try {
+      delete process.env.SHIXI_MODEL;
+      let view = getSettingsView(now, db);
+      expect(view).toMatchObject({
+        theme: 'system',
+        fontScale: 1,
+        dailyNewLimit: 20,
+        dailyNewDraft: '20',
+        dailyNewError: '',
+        maxIntervalDays: 365,
+        modelId: 'group/token-plan',
+        modelDraft: 'group/token-plan',
+        modelFetch: 'idle',
+        modelHintKind: 'idle',
+        modelHintError: '',
+        status: '',
+        statusText: t('settings.status.idle'),
+        feedbackText: '',
+        today: { due: 23, reviewDue: 18, learnedNewToday: 0, eligibleNew: 5 },
+      });
+      expect(view.modelOptions).toEqual(['group/token-plan', 'auto/qwen4-max']);
+      expect(view.presets).toEqual(['group/token-plan', 'auto/qwen4-max']);
+
+      process.env.SHIXI_MODEL = 'auto/qwen4-max';
+      view = getSettingsView(now, db);
+      expect(view.modelId).toBe('auto/qwen4-max');
+      expect(view.modelDraft).toBe('auto/qwen4-max');
+
+      updateSettings({
+        theme: 'dark', fontScale: 1.25, dailyNewLimit: 30, maxIntervalDays: 120, modelId: 'custom/model',
+      }, db);
+      view = getSettingsView(now, db);
+      expect(view).toMatchObject({
+        theme: 'dark',
+        fontScale: 1.25,
+        dailyNewLimit: 30,
+        dailyNewDraft: '30',
+        maxIntervalDays: 120,
+        modelId: 'custom/model',
+        modelDraft: 'custom/model',
+        today: { due: 23, reviewDue: 18, learnedNewToday: 0, eligibleNew: 5 },
+      });
+    } finally {
+      if (savedModel === undefined) delete process.env.SHIXI_MODEL;
+      else process.env.SHIXI_MODEL = savedModel;
+    }
+  });
+
+  it('P1-04 changing maxIntervalDays never rewrites historical card schedule fields', () => {
+    const before = db.select().from(cards).all()
+      .map(({ id, due, scheduledDays, learningSteps }) => ({ id, due, scheduledDays, learningSteps }));
+    updateSettings({ maxIntervalDays: 120 }, db);
+    const after = db.select().from(cards).all()
+      .map(({ id, due, scheduledDays, learningSteps }) => ({ id, due, scheduledDays, learningSteps }));
+    expect(after).toEqual(before);
   });
 });
 

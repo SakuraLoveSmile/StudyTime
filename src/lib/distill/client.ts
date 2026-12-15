@@ -105,17 +105,19 @@ export interface LessonInput {
 
 export interface ModelResult<T> { data: T; usage: TokenUsage }
 
+export interface ModelCallOptions { modelId?: string }
+
 export interface ModelClient {
   readonly requiresKey: boolean;
-  classify(input: ClassifyInput): Promise<ModelResult<ClassifyOutput>>;
-  distill(input: DistillInput): Promise<ModelResult<DistillOutput>>;
-  followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>>;
-  lesson(input: LessonInput): Promise<ModelResult<LessonOutput>>;
+  classify(input: ClassifyInput, options?: ModelCallOptions): Promise<ModelResult<ClassifyOutput>>;
+  distill(input: DistillInput, options?: ModelCallOptions): Promise<ModelResult<DistillOutput>>;
+  followup(input: FollowupInput, options?: ModelCallOptions): Promise<ModelResult<FollowupOutput>>;
+  lesson(input: LessonInput, options?: ModelCallOptions): Promise<ModelResult<LessonOutput>>;
 }
 
-export function classifyRequest(input: ClassifyInput): ChatCompletionCreateParamsNonStreaming {
+export function classifyRequest(input: ClassifyInput, model = modelId()): ChatCompletionCreateParamsNonStreaming {
   return {
-    model: modelId(),
+    model,
     max_tokens: MAX_TOKENS.classify,
     messages: [
       { role: 'system', content: SYSTEM_CLASSIFY },
@@ -125,9 +127,9 @@ export function classifyRequest(input: ClassifyInput): ChatCompletionCreateParam
   };
 }
 
-export function distillRequest(input: DistillInput): ChatCompletionCreateParamsStreaming {
+export function distillRequest(input: DistillInput, model = modelId()): ChatCompletionCreateParamsStreaming {
   return {
-    model: modelId(),
+    model,
     max_tokens: MAX_TOKENS.distill,
     stream: true,
     stream_options: { include_usage: true },
@@ -146,9 +148,9 @@ export function distillRequest(input: DistillInput): ChatCompletionCreateParamsS
   };
 }
 
-export function followupRequest(input: FollowupInput): ChatCompletionCreateParamsNonStreaming {
+export function followupRequest(input: FollowupInput, model = modelId()): ChatCompletionCreateParamsNonStreaming {
   return {
-    model: modelId(),
+    model,
     max_tokens: MAX_TOKENS.followup,
     messages: [
       { role: 'system', content: SYSTEM_FOLLOWUP },
@@ -158,9 +160,9 @@ export function followupRequest(input: FollowupInput): ChatCompletionCreateParam
   };
 }
 
-export function lessonRequest(input: LessonInput): ChatCompletionCreateParamsNonStreaming {
+export function lessonRequest(input: LessonInput, model = modelId()): ChatCompletionCreateParamsNonStreaming {
   return {
-    model: modelId(),
+    model,
     max_tokens: MAX_TOKENS.lesson,
     messages: [
       { role: 'system', content: SYSTEM_LESSON },
@@ -233,20 +235,20 @@ export class OpenAIModelClient implements ModelClient {
     });
   }
 
-  async classify(input: ClassifyInput): Promise<ModelResult<ClassifyOutput>> {
-    return this.request(classifySchema, classifyRequest(input), false);
+  async classify(input: ClassifyInput, options?: ModelCallOptions): Promise<ModelResult<ClassifyOutput>> {
+    return this.request(classifySchema, classifyRequest(input, options?.modelId), false);
   }
 
-  async distill(input: DistillInput): Promise<ModelResult<DistillOutput>> {
-    return this.request(distillSchema, distillRequest(input), true);
+  async distill(input: DistillInput, options?: ModelCallOptions): Promise<ModelResult<DistillOutput>> {
+    return this.request(distillSchema, distillRequest(input, options?.modelId), true);
   }
 
-  async followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>> {
-    return this.request(followupSchema, followupRequest(input), false);
+  async followup(input: FollowupInput, options?: ModelCallOptions): Promise<ModelResult<FollowupOutput>> {
+    return this.request(followupSchema, followupRequest(input, options?.modelId), false);
   }
 
-  async lesson(input: LessonInput): Promise<ModelResult<LessonOutput>> {
-    return this.request(lessonSchema, lessonRequest(input), false);
+  async lesson(input: LessonInput, options?: ModelCallOptions): Promise<ModelResult<LessonOutput>> {
+    return this.request(lessonSchema, lessonRequest(input, options?.modelId), false);
   }
 
   private async request<T>(schema: z.ZodType<T>, params: AnyParams, stream: boolean): Promise<ModelResult<T>> {
@@ -375,7 +377,8 @@ export class FakeModelClient implements ModelClient {
     if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async classify(input: ClassifyInput): Promise<ModelResult<ClassifyOutput>> {
+  async classify(input: ClassifyInput, options?: ModelCallOptions): Promise<ModelResult<ClassifyOutput>> {
+    void options;
     await this.wait();
     this.fail('classify');
     const fixture = this.options.classifyFixture
@@ -384,7 +387,8 @@ export class FakeModelClient implements ModelClient {
     return { data, usage: this.usage(800, 120) };
   }
 
-  async distill(input: DistillInput): Promise<ModelResult<DistillOutput>> {
+  async distill(input: DistillInput, options?: ModelCallOptions): Promise<ModelResult<DistillOutput>> {
+    void options;
     await this.wait();
     this.fail('distill');
     const fixture = this.options.distillFixture ?? (input.material === 'qa' ? 'distill-qa' : 'distill-article');
@@ -400,7 +404,8 @@ export class FakeModelClient implements ModelClient {
     return { data: { cards }, usage: this.usage(input.chunk.length + 500, 300 + cards.length * 80) };
   }
 
-  async followup(input: FollowupInput): Promise<ModelResult<FollowupOutput>> {
+  async followup(input: FollowupInput, options?: ModelCallOptions): Promise<ModelResult<FollowupOutput>> {
+    void options;
     await this.wait();
     this.fail('followup');
     const fixture = this.options.followupFixture ?? 'followup';
@@ -408,7 +413,8 @@ export class FakeModelClient implements ModelClient {
     return { data, usage: this.usage(input.text.length + 300, 220) };
   }
 
-  async lesson(input: LessonInput): Promise<ModelResult<LessonOutput>> {
+  async lesson(input: LessonInput, options?: ModelCallOptions): Promise<ModelResult<LessonOutput>> {
+    void options;
     await this.wait();
     this.fail('lesson');
     const fixture = this.read<LessonOutput>('lesson');
@@ -432,6 +438,35 @@ export class FakeModelClient implements ModelClient {
       cacheReadInputTokens: 0,
     };
   }
+}
+
+export const MODEL_LIST_TIMEOUT_MS = 10_000;
+
+export interface ListAvailableModelsOptions {
+  apiKey?: string;
+  baseURL?: string;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/** Request /models through the configured gateway and return non-empty IDs sorted lexicographically. */
+export async function listAvailableModels(options: ListAvailableModelsOptions = {}): Promise<string[]> {
+  const apiKey = (options.apiKey ?? process.env.OPENAI_API_KEY ?? '').trim();
+  if (!apiKey) throw new ModelApiError('missingApiKey');
+  const client = new OpenAI({
+    apiKey,
+    baseURL: options.baseURL ?? baseUrl(),
+    maxRetries: 0,
+    timeout: options.timeoutMs ?? MODEL_LIST_TIMEOUT_MS,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
+  const page = await client.models.list();
+  const ids = new Set<string>();
+  for (const model of page.data ?? []) {
+    const id = typeof model?.id === 'string' ? model.id.trim() : '';
+    if (id) ids.add(id);
+  }
+  return [...ids].sort();
 }
 
 export function createModelClient(): ModelClient {

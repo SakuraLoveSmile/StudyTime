@@ -8,9 +8,13 @@ import { reviewFixture } from './review';
 import { draftEditImportFixture, draftEditLessonFixture } from './draftEdit';
 import { followupImportFixture, followupLessonFixture, followupLibraryFixture, followupReviewFixture } from './followup';
 import { manageFixture } from './manage';
+import { isSettingsState, settingsFixture } from './settings';
 
-export function fixtureView(state: string): FrameView {
+export function fixtureView(state: string, options: { scale?: number } = {}): FrameView {
   const shell = shellFixture(state);
+  if (isSettingsState(state)) {
+    return { shell, settings: settingsFixture(state, options.scale) };
+  }
   if (state.startsWith('import-edit-') || state === 'import-review-edited') {
     return { shell, import: draftEditImportFixture(state) };
   }
@@ -29,5 +33,6 @@ export function fixtureView(state: string): FrameView {
     case 'library': return { shell, library: libraryFixture(state) };
     case 'lesson': return { shell, ...lessonFixture(state) };
     case 'review': return { shell, review: reviewFixture(state) };
+    case 'settings': return { shell, settings: settingsFixture(state, options.scale) };
   }
 }

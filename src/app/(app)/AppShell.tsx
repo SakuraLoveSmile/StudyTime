@@ -10,6 +10,7 @@ export function screenOf(pathname: string): Screen {
   if (pathname.startsWith('/lesson/')) return 'lesson';
   if (pathname === '/review' || pathname.startsWith('/review/')) return 'review';
   if (pathname === '/import' || pathname.startsWith('/import/')) return 'import';
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) return 'settings';
   return 'today';
 }
 

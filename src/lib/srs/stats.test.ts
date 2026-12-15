@@ -49,6 +49,19 @@ describe('SPEC 5.2 due and new counts', () => {
     expect(dueCounts([card({ due: iso(after), state: 2 })], [], now).reviewDue).toBe(0);
     expect(localDayStart(now).getHours()).toBe(0);
   });
+
+  it('P1-04 applies a custom dailyNewLimit and keeps the default when omitted', () => {
+    const cards = [
+      ...Array.from({ length: 30 }, (_, i) =>
+        card({ id: `new-${i}`, state: 0, stability: 0, due: now.toISOString(), reps: 0 })),
+      card({ id: 'review', state: 2, due: at(5, 8) }),
+    ];
+    expect(dueCounts(cards, [], now)).toMatchObject({ reviewDue: 1, newToday: 20, due: 21 });
+    expect(dueCounts(cards, [], now, 30)).toMatchObject({ reviewDue: 1, newToday: 30, due: 31 });
+    expect(dueCounts(cards, [], now, 30).newToday).toBe(30);
+    const reviews = [review('new-0', 5), review('new-1', 5)];
+    expect(dueCounts(cards, reviews, now, 30).newToday).toBe(28);
+  });
 });
 
 describe('SPEC 5.4 streak and heatmap', () => {

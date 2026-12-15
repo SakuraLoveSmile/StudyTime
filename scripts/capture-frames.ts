@@ -1,26 +1,39 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
 import { capturePage } from './capture-page';
-import { frames, framesFrom, manifest, type Frame } from './frame-matrix';
+import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Frame } from './frame-matrix';
 
-const { values } = parseArgs({ options: { only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' } } });
+const { values } = parseArgs({ options: {
+  only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' },
+  settings: { type: 'boolean' }, 'dump-inventory': { type: 'string' }, 'inventory-out': { type: 'string' },
+} });
 const packageDir = values.package && resolve(values.package);
-const source = packageDir ? framesFrom(packageDir) : { manifest, frames };
+const useSettings = values.settings === true;
+if (packageDir && useSettings) throw new Error('--package 与 --settings 不能同时使用');
+const source = packageDir ? framesFrom(packageDir) : useSettings ? { manifest: settingsManifest, frames: settingsFrames } : { manifest, frames };
 const inventory: Record<string, { height: number }> = packageDir && existsSync(join(packageDir, 'inventory/inventory.json'))
   ? JSON.parse(readFileSync(join(packageDir, 'inventory/inventory.json'), 'utf8'))
   : {};
 const port = portBase + 100;
 const baseURL = `http://127.0.0.1:${port}`;
+const captureDir = mkdtempSync(join(tmpdir(), 'shixi-capture-'));
+const captureDb = join(captureDir, 'frames.db');
 const output = resolve('artifacts/frames');
 const copyTo = values['copy-to'] && resolve(values['copy-to']);
 const targets = source.frames.filter(frame => frame.key.startsWith(values.only ?? ''));
 if (!targets.length) throw new Error(`No frame matches ${values.only}`);
+const dumpScript = values['dump-inventory'] && resolve(values['dump-inventory']);
+const inventoryOut = values['inventory-out']
+  ? resolve(values['inventory-out'])
+  : dumpScript ? join(copyTo ?? output, 'inventory.json') : undefined;
+const inventoryHooks = { root: '[data-testid="sh-app"]', convention: 'testid-lower', frame: 'app' };
 
 const managementModalStates = new Set([
   'lesson-delete-card', 'library-move-source', 'library-rename-deck', 'library-delete-source',
@@ -36,16 +49,37 @@ const hoverTargets: Record<string, [selector: string, owner: string]> = {
 async function capture(browser: Browser, frame: Frame) {
   const { width, query } = frame.family;
   const params = new URLSearchParams(query);
-  const scale = params.get('scale') ?? '1';
+  const scaleParam = params.get('scale');
+  const scale = scaleParam ?? '1';
+  const settingsFrame = frame.state.startsWith('settings-');
   const page = await browser.newPage({
     viewport: { width, height: width === 1280 ? 800 : 844 }, deviceScaleFactor: source.manifest.dpr,
     colorScheme: frame.theme, reducedMotion: browserSettings.reducedMotion,
   });
   try {
     await page.clock.setFixedTime(new Date(2026, 11, 3, 9));
-    const response = await page.goto(`${baseURL}/dev/frames?state=${frame.state}&w=${width}&scale=${scale}`);
+    const search = new URLSearchParams({ state: frame.state, w: String(width) });
+    if (scaleParam !== null) search.set('scale', scaleParam);
+    const response = await page.goto(`${baseURL}/dev/frames?${search.toString()}`);
     if (!response?.ok()) throw new Error(`Frame route returned ${response?.status()}`);
     await page.locator('[data-placeholder="Shell"], [data-testid="sh-app"]').waitFor({ state: 'attached' });
+    if (settingsFrame) {
+      await page.getByTestId('st-page').waitFor({ state: 'visible' });
+      if (frame.state === 'settings-theme-dark') {
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+      }
+      const expectedScale = scaleParam ?? (frame.state === 'settings-saved' ? '1.15' : null);
+      if (expectedScale && expectedScale !== '1') {
+        await page.waitForFunction(
+          (value) => getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim() === value,
+          expectedScale,
+        );
+      }
+      await page.evaluate(() => {
+        const side = document.querySelector<HTMLElement>('[data-testid="sh-side"]');
+        if (side) side.scrollLeft = 999;
+      });
+    }
     if (scale !== '1') await page.addStyleTag({ content: `:root { --font-scale: ${scale}; }` });
     await page.evaluate(() => document.fonts.ready);
     if (params.has('hover')) {
@@ -64,7 +98,7 @@ async function capture(browser: Browser, frame: Frame) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.waitForTimeout(20);
       await page.screenshot({ path });
-    } else if (values['chrome-system']) {
+    } else if (values['chrome-system'] && !settingsFrame) {
       // Match the design tool's force-DPR rendering and integer content height. The app's 1.5px
       // border can leave a fractional root box; the package inventory is the frame-height authority.
       const height = inventory[frame.key]?.height ?? await page.evaluate(() => document.documentElement.scrollHeight);
@@ -80,9 +114,19 @@ async function capture(browser: Browser, frame: Frame) {
       await page.screenshot({ path });
     } else await capturePage(page, path);
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
+    if (dumpScript) {
+      await page.addScriptTag({ path: dumpScript });
+      const entry = await page.evaluate((hooks) => {
+        const dump = (window as typeof window & { dumpInventory?: (value: unknown) => unknown }).dumpInventory;
+        if (!dump) throw new Error('dumpInventory missing');
+        return dump(hooks);
+      }, inventoryHooks);
+      return { [`${frame.family.name}.${frame.state}.${frame.theme}`]: entry };
+    }
   } finally {
     await page.close();
   }
+  return undefined;
 }
 
 async function ready() {
@@ -105,14 +149,11 @@ function stopServer() {
 
 async function startServer() {
   if (await ready()) {
-    const lock = '.next/dev/lock';
-    if (!existsSync(lock) || JSON.parse(readFileSync(lock, 'utf8')).port !== port) {
-      throw new Error(`Port ${port} belongs to another checkout`);
-    }
-    return;
+    throw new Error(`Port ${port} already has a dev server; stop it so capture uses its isolated SHIXI_DB`);
   }
   server = spawn('npm', ['run', 'dev', '--', '--hostname', '127.0.0.1', '-p', String(port)], {
     detached: true, stdio: 'inherit',
+    env: { ...process.env, SHIXI_DB: captureDb },
   });
   const deadline = Date.now() + 100_000;
   while (Date.now() < deadline) {
@@ -137,12 +178,25 @@ try {
     ? { channel: 'chrome', args: ['--force-device-scale-factor=2'] }
     : undefined);
   console.log(`Capturing ${targets.length} frames with ${values['chrome-system'] ? 'system Chrome' : 'bundled Chromium'} ${browser.version()}`);
+  const dumped: Record<string, unknown> = {};
+  if (dumpScript && inventoryOut && existsSync(inventoryOut)) {
+    Object.assign(dumped, JSON.parse(readFileSync(inventoryOut, 'utf8')));
+  }
   try {
-    for (const frame of targets) await capture(browser, frame);
+    for (const frame of targets) {
+      const entry = await capture(browser, frame);
+      if (entry) Object.assign(dumped, entry);
+    }
   } finally {
     await browser.close();
+  }
+  if (dumpScript && inventoryOut) {
+    await mkdir(resolve(inventoryOut, '..'), { recursive: true });
+    await writeFile(inventoryOut, JSON.stringify(dumped, null, 1));
+    console.log(`Wrote inventory to ${inventoryOut}`);
   }
   console.log(`Captured ${targets.length} frames in ${((performance.now() - start) / 1000).toFixed(1)}s`);
 } finally {
   stopServer();
+  try { rmSync(captureDir, { recursive: true, force: true }); } catch { /* best effort */ }
 }

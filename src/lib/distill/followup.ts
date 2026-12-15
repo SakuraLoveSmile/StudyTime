@@ -10,6 +10,7 @@ import {
   getLesson,
   getSource,
   getSourceText,
+  getSettings,
   insertFollowupDraft,
   startRun,
 } from '@/lib/db/repo';
@@ -18,7 +19,7 @@ import { followupKey } from '@/lib/followup/key';
 import type { FollowupActionResult, FollowupFailReason } from '@/lib/followup/types';
 import type { LogLine, Where } from '@/lib/view/types';
 import { createModelClient, ModelApiError, type ModelClient } from './client';
-import { modelId } from './model';
+import { resolveModelId } from './model';
 import { addUsage, costOf, ZERO_USAGE, type TokenUsage } from './pricing';
 
 export interface FollowupOptions {
@@ -108,6 +109,7 @@ export async function executeFollowup(
     ? stored.text.slice(parentSection.start, parentSection.end)
     : stored.text;
 
+  const model = resolveModelId(getSettings(db).modelId);
   const client = options.client ?? createModelClient();
   const run = startRun(sourceId, db);
   const runStarted = Date.now();
@@ -117,7 +119,7 @@ export async function executeFollowup(
     finishRun(run.id, {
       status: 'failed',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log: [{ step: 'followup', status: 'err', detail: failure.detail }],
     }, db);
@@ -136,7 +138,7 @@ export async function executeFollowup(
       title: source.title,
       sectionTitle: parentSection?.title ?? '',
       text: sectionText,
-    });
+    }, { modelId: model });
     usage = addUsage(usage, result.usage);
   } catch (error) {
     return finishFailure(modelFailure(error));
@@ -189,7 +191,7 @@ export async function executeFollowup(
     finishRun(run.id, {
       status: 'done',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log,
     }, db);

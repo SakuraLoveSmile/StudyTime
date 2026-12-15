@@ -9,14 +9,21 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => releaseSeedLock());
 
-test('B-01 navigates the four destinations and marks the current item', async ({ page }) => {
+test('B-01 B-ST-01 navigates the five destinations and marks the current item', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('sh-app')).toHaveAttribute('data-screen', 'today');
-  await expect(page.getByTestId('sh-nav-item')).toHaveCount(4);
+  await expect(page.getByTestId('sh-nav-item')).toHaveCount(5);
+  await expect(page.locator('[data-testid="sh-nav-item"][data-target="settings"]')).toHaveAttribute('href', '/settings');
   await expect(page.getByTestId('sh-nav-badge')).toHaveText('23');
 
   const importLink = page.locator('[data-testid="sh-nav-item"][data-target="import"]');
   await expect(importLink).toHaveAttribute('href', '/import');
+
+  await page.locator('[data-testid="sh-nav-item"][data-target="settings"]').click();
+  await expect(page).toHaveURL('/settings');
+  await expect(page.getByTestId('sh-app')).toHaveAttribute('data-screen', 'settings');
+  await expect(page.locator('[data-testid="sh-nav-item"][data-target="settings"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('st-page')).toBeVisible();
 
   await page.locator('[data-testid="sh-nav-item"][data-target="library"]').click();
   await expect(page).toHaveURL('/library');

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { t } from '@/copy/zh-CN';
 import styles from './Shell.module.css';
 
-export const destinations = ['today', 'import', 'library', 'review'] as const;
+export const destinations = ['today', 'import', 'library', 'review', 'settings'] as const;
 type Destination = (typeof destinations)[number];
 
 interface Props { target: Destination; current: boolean; due: number }
