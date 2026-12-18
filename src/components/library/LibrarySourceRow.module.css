@@ -1,6 +1,7 @@
 .rowWrap { display: flex; align-items: center; gap: 8px; position: relative; min-width: 0; }
 .rowWrap > a { flex: 1; min-width: 0; }
 .text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metaAccent { color: var(--sx-accent); }
 .manage {
   flex: none;
   font-size: var(--sx-text-sm);

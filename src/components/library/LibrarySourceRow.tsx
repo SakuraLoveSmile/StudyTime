@@ -71,7 +71,7 @@ export function LibrarySourceRow({ row, initialMenuOpen, onMove, onRename, onDel
     data-deck-id={row.deckId} data-state={row.state}>
     <ListRow href={row.href} data-testid="lb-row" data-state={row.state}
       title={<span className={styles.text} data-testid="lb-row-title">{row.title}</span>}
-      meta={<span className={styles.text} data-testid="lb-row-meta">{row.meta}</span>}
+      meta={<span className={`${styles.text} ${styles.metaAccent}`} data-testid="lb-row-meta">{row.meta}</span>}
       status={<StatusText state={row.state} data-testid="lb-row-status">{row.status}</StatusText>} />
     {!running && <button ref={manageRef} type="button" className={styles.manage} data-testid="mg-source-manage"
       aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => menuOpen ? closeMenu() : openMenu()}>

@@ -177,7 +177,7 @@ const p0 = {
   "review.empty.import": "可以先导入新的资料。",
 };
 
-it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and P1-04 snapshots', () => {
+it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03, P1-04 and P1-05 snapshots', () => {
   const p1 = {
     'import.drafts.edit.title': '编辑草稿',
     'import.drafts.edit.q': '题目',
@@ -285,7 +285,36 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'settings.model.fetchError': '获取模型列表失败，请检查网关与密钥。',
     'settings.reset': '恢复默认',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4 });
+  const p5 = {
+    'search.region': '资料库搜索',
+    'search.label': '搜索卡片或来源',
+    'search.placeholder': '搜索题目、答案或来源',
+    'search.clear': '清空搜索',
+    'search.submit': '搜索',
+    'search.loading': '搜索中',
+    'search.results': '搜索结果',
+    'search.cardCount': '{{count}} 张卡片',
+    'search.sourceCount': '{{count}} 份',
+    'search.keys.select': '选择',
+    'search.keys.open': '打开',
+    'search.sourceFilter': '按来源筛选',
+    'search.allSources': '全部来源',
+    'search.sourceDuplicate': '{{title}} · {{kind}} · {{imported}}',
+    'search.sourceDuplicateSuffix': '{{label}}（{{index}}）',
+    'search.resetScope': '显示全部',
+    'search.empty.title': '没找到相关卡片',
+    'search.empty.body': '没有匹配「{{query}}」的题目、答案或来源。试试更短的关键词。',
+    'search.empty.edit': '换个关键词',
+    'search.error.title': '暂时无法搜索',
+    'search.error.body': '已保留关键词，请稍后重试。',
+    'search.error.retry': '重试',
+    'search.lesson.back': '返回搜索结果',
+    'search.lesson.position': '已定位到第 {{index}} 张',
+    'search.lesson.located': '搜索定位',
+    'search.lesson.expand': '展开',
+    'search.lesson.collapse': '收起',
+  };
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

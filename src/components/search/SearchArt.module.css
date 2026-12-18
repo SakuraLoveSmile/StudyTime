@@ -1,0 +1,33 @@
+.art {
+  width: 100%;
+  display: block;
+  color: var(--sx-accent);
+  background: var(--sx-accent-soft);
+}
+.skyGlow { stop-color: currentColor; stop-opacity: .15; }
+.moonRim { fill: var(--sx-hl); opacity: .64; }
+.moonCenter { fill: var(--sx-panel); opacity: .5; }
+.ridge1 { fill: currentColor; opacity: .14; }
+.ridge2 { fill: currentColor; opacity: .25; }
+.ridge3 { fill: currentColor; opacity: .42; }
+.ridge4 { fill: currentColor; opacity: .55; }
+
+:global(html[data-theme="dark"]) .art { background: #1b2333; }
+:global(html[data-theme="dark"]) .skyGlow { stop-color: #62758b; stop-opacity: .12; }
+:global(html[data-theme="dark"]) .moonRim { fill: #697b90; opacity: .46; }
+:global(html[data-theme="dark"]) .moonCenter { fill: #202a39; opacity: .66; }
+:global(html[data-theme="dark"]) .ridge1 { fill: #576783; }
+:global(html[data-theme="dark"]) .ridge2 { fill: #3e4c62; }
+:global(html[data-theme="dark"]) .ridge3 { fill: #3b4860; }
+:global(html[data-theme="dark"]) .ridge4 { fill: #3b485d; }
+
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme="light"])) .art { background: #1b2333; }
+  :global(html:not([data-theme="light"])) .skyGlow { stop-color: #62758b; stop-opacity: .12; }
+  :global(html:not([data-theme="light"])) .moonRim { fill: #697b90; opacity: .46; }
+  :global(html:not([data-theme="light"])) .moonCenter { fill: #202a39; opacity: .66; }
+  :global(html:not([data-theme="light"])) .ridge1 { fill: #576783; }
+  :global(html:not([data-theme="light"])) .ridge2 { fill: #3e4c62; }
+  :global(html:not([data-theme="light"])) .ridge3 { fill: #3b4860; }
+  :global(html:not([data-theme="light"])) .ridge4 { fill: #3b485d; }
+}

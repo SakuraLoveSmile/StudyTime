@@ -1,0 +1,4 @@
+.mark {
+  background: linear-gradient(transparent 29%, color-mix(in srgb, var(--sx-hl) 78%, transparent) 29%, color-mix(in srgb, var(--sx-hl) 78%, transparent) 91%, transparent 91%);
+  color: var(--sx-ink);
+}

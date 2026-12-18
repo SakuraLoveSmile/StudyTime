@@ -17,6 +17,8 @@ const screens = {
   'settings-default': 'settings', 'settings-saved': 'settings', 'settings-error': 'settings',
   'settings-models-fetching': 'settings', 'settings-models-loaded': 'settings', 'settings-models-error': 'settings',
   'settings-reset': 'settings', 'settings-theme-dark': 'settings',
+  entry: 'library', results: 'library', empty: 'library', loading: 'library', error: 'library', edge: 'library',
+  lesson: 'lesson',
 } satisfies Record<string, Screen>;
 
 export function shellFixture(state: string): ShellView {

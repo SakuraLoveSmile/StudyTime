@@ -9,14 +9,19 @@ import { draftEditImportFixture, draftEditLessonFixture } from './draftEdit';
 import { followupImportFixture, followupLessonFixture, followupLibraryFixture, followupReviewFixture } from './followup';
 import { manageFixture } from './manage';
 import { isSettingsState, settingsFixture } from './settings';
+import { isSearchFrameState, searchFrameFixture, searchLessonFixture, searchLibraryView } from './search';
 
-export function fixtureView(state: string, options: { scale?: number } = {}): FrameView {
+export function fixtureView(state: string, options: { scale?: number; source?: string } = {}): FrameView {
   const shell = shellFixture(state);
   if (isSettingsState(state)) {
     return { shell, settings: settingsFixture(state, options.scale) };
   }
   if (state.startsWith('import-edit-') || state === 'import-review-edited') {
     return { shell, import: draftEditImportFixture(state) };
+  }
+  if (isSearchFrameState(state)) {
+    if (state === 'lesson') return { shell, ...searchLessonFixture() };
+    return { shell, library: searchLibraryView(), searchFrame: searchFrameFixture(state, { source: options.source }) };
   }
   if (state === 'lesson-edited') return { shell, ...draftEditLessonFixture() };
   if (state.startsWith('lesson-fu-')) return { shell, ...followupLessonFixture(state) };
