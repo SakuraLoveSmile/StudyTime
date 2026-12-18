@@ -1,4 +1,5 @@
 import { Shell } from '@/components/shell/Shell';
+import { LessonPreviewProvider } from '@/components/shell/LessonPreviewSlot';
 import { TodayScreen } from '@/components/today/TodayScreen';
 import { ImportScreen } from '@/components/import/ImportScreen';
 import { LibraryScreen } from '@/components/library/LibraryScreen';
@@ -13,10 +14,11 @@ export function FrameScreen({ view }: { view: FrameView }) {
   switch (shell.screen) {
     case 'today': screen = <TodayScreen view={view.today!} />; break;
     case 'import': screen = <ImportScreen view={view.import!} />; break;
-    case 'library': screen = <LibraryScreen view={view.library!} initialManage={view.manage} />; break;
-    case 'lesson': screen = <LessonScreen key={view.lesson!.sourceId} view={view.lesson!} initialOpen={view.lessonOpen} initialManage={view.manage} />; break;
+    case 'library': screen = <LibraryScreen view={view.library!} initialManage={view.manage} searchFrame={view.searchFrame} />; break;
+    case 'lesson': screen = <LessonScreen key={`${view.lesson!.sourceId}:${view.searchLocation?.token ?? ''}:${view.searchLocation?.cardId ?? ''}`}
+      view={view.lesson!} initialOpen={view.lessonOpen} initialManage={view.manage} resolvedSearch={view.searchLocation} />; break;
     case 'review': screen = <ReviewScreen view={view.review!} />; break;
     case 'settings': screen = <SettingsScreen view={view.settings!} />; break;
   }
-  return <Shell view={shell}>{screen}</Shell>;
+  return <LessonPreviewProvider scope={'frames:' + shell.screen}><Shell view={shell}>{screen}</Shell></LessonPreviewProvider>;
 }

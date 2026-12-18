@@ -36,6 +36,20 @@
       "when": 1797313690320,
       "tag": "0004_late_sir_ram",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797388144021,
+      "tag": "0005_card_search_fts",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797405833342,
+      "tag": "0006_easy_rogue",
+      "breakpoints": true
     }
   ]
 }

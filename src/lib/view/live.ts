@@ -13,6 +13,7 @@ import type {
   DeckSummary,
   LessonView,
   LibraryView,
+  PdfPageLocation,
   ReviewCard,
   Screen,
   SettingsView,
@@ -104,6 +105,15 @@ function followupStatesFor(row: Card, active: Map<string, Card['status']>): Foll
   });
 }
 
+/** Raw PDF page provenance before the legacy where fallback (SPEC §5.1, ARCHITECTURE §4). */
+export function pdfPageLocationOf(row: Pick<Card, 'whereKind' | 'wherePage'>): PdfPageLocation {
+  if (row.whereKind !== 'page') return { kind: 'unknown' };
+  const raw: unknown = row.wherePage;
+  if (raw === null || raw === undefined) return { kind: 'unknown' };
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return { kind: 'known', page: raw };
+  return { kind: 'invalid' };
+}
+
 function cardView(row: Card, level = masteryLevel(row), followupStates?: FollowupChipView[]): CardView {
   const where: Where = row.whereKind === 'page'
     ? { kind: 'page', page: row.wherePage ?? 1 }
@@ -121,6 +131,7 @@ function cardView(row: Card, level = masteryLevel(row), followupStates?: Followu
     difficulty: row.difficulty as CardView['difficulty'],
     level,
     where,
+    pdfPageLocation: pdfPageLocationOf(row),
     quote: {
       before: row.quoteBefore,
       text: row.quote,

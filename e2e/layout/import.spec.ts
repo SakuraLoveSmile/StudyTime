@@ -51,3 +51,45 @@ test('PD20 the draft edit footer hint keeps the P1-01 target 13px', async ({ pag
     expect(await hint.evaluate((element) => getComputedStyle(element).fontSize)).toBe('13px');
   }
 });
+
+test('P106-03 import-error browser action stays visible and wraps at 390 without ellipsis or overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dev/frames?state=import-error');
+  const action = page.getByTestId('im-log-browser-action');
+  await expect(action).toBeVisible();
+  await expect(action).toHaveText('改用浏览器渲染');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const detail = page.getByTestId('im-log-detail');
+  expect(await detail.evaluate((element) => getComputedStyle(element).flexWrap)).toBe('wrap');
+  const metrics = await action.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const panel = element.closest('[data-testid="im-log"]')!.getBoundingClientRect();
+    const text = element.closest('[data-testid="im-log-detail"]')!.querySelector('[data-testid="im-log-detail-text"]')!.getBoundingClientRect();
+    return {
+      textOverflow: style.textOverflow,
+      overflow: style.overflow,
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      textTop: text.top,
+      panelLeft: panel.left,
+      panelRight: panel.right,
+      panelTop: panel.top,
+      panelBottom: panel.bottom,
+      viewport: window.innerWidth,
+    };
+  });
+  expect(metrics.textOverflow).not.toBe('ellipsis');
+  expect(metrics.overflow).not.toBe('hidden');
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+  expect(metrics.top).toBeGreaterThan(metrics.textTop);
+  expect(metrics.left).toBeGreaterThanOrEqual(metrics.panelLeft);
+  expect(metrics.right).toBeLessThanOrEqual(metrics.panelRight);
+  expect(metrics.top).toBeGreaterThanOrEqual(metrics.panelTop);
+  expect(metrics.bottom).toBeLessThanOrEqual(metrics.panelBottom);
+  expect(metrics.right).toBeLessThanOrEqual(metrics.viewport);
+});

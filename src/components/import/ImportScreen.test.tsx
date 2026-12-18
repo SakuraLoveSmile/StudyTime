@@ -101,18 +101,91 @@ it('S-14 shows the finished log and verified draft selection', () => {
   expect(by('dr-open')).toHaveTextContent(t('import.drafts.open'));
   absent('err');
 });
-it('S-15 renders a stopped run and the link failure recovery', () => {
+it('S-15 renders a stopped run, the link failure recovery and the browser action', () => {
   mount('error');
   expect(by('log')).toHaveAttribute('data-phase', 'error');
   expect(by('log-line')).toHaveAttribute('data-status', 'err');
   expect(by('log-key')).toHaveTextContent(t('import.step.fetch'));
-  expect(by('log-detail')).toHaveTextContent(t('import.log.err.login', { status: 403 }));
+  expect(by('log-detail-text')).toHaveTextContent(t('import.log.err.login', { status: 403 }));
+  const action = by('log-browser-action');
+  expect(action.tagName).toBe('BUTTON');
+  expect(action).toHaveAttribute('type', 'button');
+  expect(action).toHaveTextContent(t('import.log.browser.action'));
+  expect(by('log-detail')).toContainElement(action);
   expect(by('log-time')).toHaveTextContent('1.4s');
   expect(by('log-sum')).toHaveTextContent(t('import.log.stopped'));
   expect(by('err-text')).toHaveTextContent(t('import.error.login'));
   expect(by('err-switch')).toHaveTextContent(t('import.error.switch'));
   expect(by('run')).toHaveTextContent(t('import.run.again'));
   absent('drafts');
+  absent('log-browser-failed');
+});
+
+it.each(['link', 'pdf', 'text', 'running', 'review'])('P106-03 omits the browser action in %s', state => {
+  mount(state);
+  absent('log-browser-action');
+});
+
+it('P106-03 renders the browser running detail and the failed browser note without offering another action', () => {
+  const { view, shell, rerender } = mount('error');
+  rerender(insideShell({
+    ...view, phase: 'running', browserAction: undefined, error: undefined, summary: undefined,
+    log: [{ step: 'fetch', status: 'run', detail: t('import.log.browser.running') }],
+  }, shell));
+  expect(by('log')).toHaveAttribute('data-phase', 'running');
+  expect(by('log-detail-text')).toHaveTextContent(t('import.log.browser.running'));
+  absent('log-browser-action');
+  absent('log-browser-failed');
+
+  const failed: ImportView = {
+    ...view,
+    browserAction: undefined,
+    log: view.log.map((line, index) => index === view.log.length - 1 ? { ...line, browserFailed: true } : line),
+  };
+  rerender(insideShell(failed, shell));
+  expect(by('log-detail-text')).toHaveTextContent(t('import.log.err.login', { status: 403 }));
+  expect(by('log-browser-failed')).toHaveTextContent(t('import.log.browser.failed'));
+  expect(by('log-line')).toHaveAttribute('data-status', 'err');
+  absent('log-browser-action');
+  expect(by('err-switch')).toBeInTheDocument();
+});
+
+it('P106-03 invalidates the browser action when the link or mode changes', async () => {
+  const user = userEvent.setup();
+  const onBrowserRetry = vi.fn(async () => {});
+  mount('error', { onBrowserRetry });
+  expect(by('log-browser-action')).toBeInTheDocument();
+  const original = (by('url') as HTMLInputElement).value;
+  await user.clear(by('url'));
+  await user.type(by('url'), 'https://example.org/another-link');
+  absent('log-browser-action');
+  expect(onBrowserRetry).not.toHaveBeenCalled();
+  await user.click(by('mode-text'));
+  absent('log-browser-action');
+  await user.click(by('mode-link'));
+  expect(by('url')).toHaveValue('https://example.org/another-link');
+  absent('log-browser-action');
+  await user.clear(by('url'));
+  await user.type(by('url'), original);
+  expect(by('log-browser-action')).toBeInTheDocument();
+});
+
+it('P106-03 triggers the browser action by click, Enter and Space once while the request is pending', async () => {
+  const user = userEvent.setup();
+  const request = Promise.withResolvers<void>();
+  const onBrowserRetry = vi.fn(() => request.promise);
+  mount('error', { onBrowserRetry });
+  const action = by('log-browser-action');
+  action.focus();
+  expect(action).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(onBrowserRetry).toHaveBeenCalledTimes(1);
+  await user.click(action);
+  await user.keyboard(' ');
+  expect(onBrowserRetry).toHaveBeenCalledTimes(1);
+  await act(async () => request.resolve());
+  await user.keyboard(' ');
+  expect(onBrowserRetry).toHaveBeenCalledTimes(2);
 });
 
 it('B-04 keeps input and all option values when changing mode', async () => {

@@ -20,7 +20,8 @@ for (const width of [1280, 390]) {
       const images = await page.locator('svg, img').evaluateAll(elements => elements.filter(element => {
         const root = element.getRootNode();
         const hiddenTool = root instanceof ShadowRoot && root.host.localName === 'nextjs-portal' && !element.checkVisibility();
-        return !hiddenTool;
+        const inSearch = !!element.closest('[data-testid="ps-form"], [data-testid="ps-results"], [data-testid="ps-empty"]');
+        return !hiddenTool && !inSearch;
       }).map(element => element.outerHTML));
       expect(images).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

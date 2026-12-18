@@ -1,7 +1,7 @@
 import { t } from '@/copy/zh-CN';
 import { monthDay } from '@/lib/format/date';
 import { formatInt } from '@/lib/format/number';
-import type { CardView, LessonView, MasteryLevel, Where } from '@/lib/view/types';
+import type { CardView, LessonView, MasteryLevel, PdfPageLocation, Where } from '@/lib/view/types';
 
 const MAX_CONTEXT = 60;
 const SENTENCE_END = new Set(['。', '！', '？', '.', '!', '?']);
@@ -248,23 +248,31 @@ export function quoteMeta(card: CardView): string {
   });
 }
 
-export function sourceButtonText(card: CardView, open: boolean): string {
-  return open ? t('lesson.source.close') : t('lesson.source.open', { where: whereText(card.where) });
+export function sourceButtonText(card: CardView, open: boolean, neutral = false): string {
+  if (open) return t('lesson.source.close');
+  return neutral ? t('lesson.pdf.sourceOpen') : t('lesson.source.open', { where: whereText(card.where) });
+}
+
+/** Missing DTO provenance is unknown (ARCHITECTURE IF-01 / §4). */
+export function pdfLocation(card: CardView): PdfPageLocation {
+  return card.pdfPageLocation ?? { kind: 'unknown' };
+}
+
+const STORED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.pdf)?$/i;
+const UNSAFE_TITLE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069/\\]/u;
+
+/** PD-TITLE comes only from the trimmed lesson title when safe, otherwise the localized fallback. */
+export function safePreviewTitle(title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed || UNSAFE_TITLE.test(trimmed) || STORED_UUID.test(trimmed)) return t('lesson.pdf.title');
+  return trimmed;
 }
 
 export interface QuoteLink { href: string; label: string }
 
-// SPEC §5.13, first match: text source → absent; PDF → /files/<id>.pdf#page=N;
-// web verified → text fragment; web unverified → the plain source URL.
+// P1-08: PDF citations open the in-course viewer (native button); quoteLink keeps web/text behavior.
 export function quoteLink(view: LessonView, card: CardView): QuoteLink | undefined {
-  if (view.kind === 'text') return undefined;
-  if (view.kind === 'pdf') {
-    const page = card.where.kind === 'page' ? card.where.page : 1;
-    return {
-      href: `/files/${encodeURIComponent(view.sourceId)}.pdf#page=${page}`,
-      label: t('lesson.orig.pdf', { page }),
-    };
-  }
+  if (view.kind === 'text' || view.kind === 'pdf') return undefined;
   if (!view.url || !/^https?:\/\//i.test(view.url)) return undefined;
   if (!card.quote.verified) return { href: view.url, label: view.url };
   const fragment = encodeURIComponent(card.quote.text).replaceAll('-', '%2D');

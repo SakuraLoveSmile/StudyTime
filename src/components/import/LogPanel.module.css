@@ -13,7 +13,20 @@
 .line[data-status=run] .status, .line[data-status=warn] .status { color: var(--sx-log-run); }
 .line[data-status=err] .status { color: var(--sx-log-err); }
 .key { flex: none; width: 6.5em; color: var(--sx-log-key); }
-.detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow: hidden; }
+.detailText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  color: var(--sx-log-key);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.note { padding-left: calc(1.2em + 6.5em + 16px); white-space: normal; overflow-wrap: anywhere; }
 .time { flex: none; margin-left: auto; color: var(--sx-log-dim); }
 .dim { color: var(--sx-log-dim); }
 @media (max-width: 760px) { .time { display: none; } }

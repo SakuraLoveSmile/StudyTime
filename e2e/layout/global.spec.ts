@@ -13,7 +13,9 @@ for (const width of [1280, 390]) {
         // Playwright also pierces the framework's shadow root, including its hidden devtools icon.
         const root = element.getRootNode();
         const hiddenTool = root instanceof ShadowRoot && root.host.localName === 'nextjs-portal' && !element.checkVisibility();
-        return !hiddenTool;
+        // P1-05 adds inline search icons and illustration inside the search delta.
+        const inSearch = !!element.closest('[data-testid="ps-form"], [data-testid="ps-results"], [data-testid="ps-empty"]');
+        return !hiddenTool && !inSearch;
       }).map(element => element.outerHTML));
       expect(images).toEqual([]);
 
@@ -31,7 +33,8 @@ for (const width of [1280, 390]) {
           // P1-04 adds only the fifth nav item「设置」; P1-03 adds「管理」only on card/source management buttons.
           const allowedSettings = text === '设置' && !!parent.closest('[data-testid="sh-side"]');
           const allowedManage = text === '管理' && !!parent.closest('[data-testid="mg-card-manage"], [data-testid="mg-source-manage"]');
-          if (allowedSettings || allowedManage) continue;
+          const allowedSearch = !!parent.closest('[data-testid="ps-form"], [data-testid="ps-results"], [data-testid="ps-empty"], [data-testid="ps-filter"]');
+          if (allowedSettings || allowedManage || allowedSearch) continue;
           texts.push(text);
         }
         return texts;

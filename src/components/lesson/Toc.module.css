@@ -5,3 +5,5 @@
   .toc { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .toc a { flex: none; }
 }
+
+.searchToc a.active { color: var(--sx-accent); background: var(--sx-accent-soft); font-weight: 600; }

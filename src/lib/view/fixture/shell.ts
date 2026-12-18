@@ -13,10 +13,17 @@ const screens = {
   'lesson-source': 'lesson', 'lesson-cheat': 'lesson', 'lesson-edited': 'lesson',
   'lesson-card-menu': 'lesson', 'lesson-card-paused': 'lesson', 'lesson-delete-card': 'lesson',
   'lesson-fu-idle': 'lesson', 'lesson-fu-generating': 'lesson', 'lesson-fu-added': 'lesson', 'lesson-fu-failed': 'lesson',
+  'pdf-entry': 'lesson', 'pdf-browse': 'lesson', 'pdf-invalid': 'lesson', 'pdf-unverified': 'lesson',
+  'pdf-page1': 'lesson', 'pdf-oob': 'lesson', 'pdf-single': 'lesson',
+  'pdf-long': 'lesson', 'pdf-uuidtitle': 'lesson', 'pdf-pathtitle': 'lesson', 'pdf-emptytitle': 'lesson',
+  'pdf-ambiguous': 'lesson', 'pdf-context': 'lesson', 'pdf-opposing': 'lesson', 'pdf-combining': 'lesson',
+  'pdf-mismatch': 'lesson', 'pdf-notarget': 'lesson', 'pdf-crosspage': 'lesson',
   'review-question': 'review', 'review-answer': 'review', 'review-done': 'review', 'review-empty': 'review', 'review-fu-generating': 'review',
   'settings-default': 'settings', 'settings-saved': 'settings', 'settings-error': 'settings',
   'settings-models-fetching': 'settings', 'settings-models-loaded': 'settings', 'settings-models-error': 'settings',
   'settings-reset': 'settings', 'settings-theme-dark': 'settings',
+  entry: 'library', results: 'library', empty: 'library', loading: 'library', error: 'library', edge: 'library',
+  lesson: 'lesson',
 } satisfies Record<string, Screen>;
 
 export function shellFixture(state: string): ShellView {

@@ -144,7 +144,7 @@ const p0 = {
   "lesson.orig.meta": "原文 · {{where}} · 引用已校验",
   "lesson.orig.meta.unverified": "原文 · {{where}} · 引用未通过校验",
   "lesson.orig.web": "在原网页中打开",
-  "lesson.orig.pdf": "在 PDF 中打开第 {{page}} 页",
+  "lesson.orig.pdf": "预览 PDF 第 {{page}} 页",
   "lesson.cheat.note": "速记视图只显示题目和一句话答案。",
   "answer.tab.one": "一句话",
   "answer.tab.pts": "要点",
@@ -177,7 +177,7 @@ const p0 = {
   "review.empty.import": "可以先导入新的资料。",
 };
 
-it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and P1-04 snapshots', () => {
+it('matches every copy key and literal space in the P0 and P1-01–P1-08 snapshots', () => {
   const p1 = {
     'import.drafts.edit.title': '编辑草稿',
     'import.drafts.edit.q': '题目',
@@ -240,6 +240,12 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'source.move.source': '来源：{{title}} · 当前主题：{{deck}}',
     'source.move.failed': '移动失败，请重试',
   };
+  const p6 = {
+    'import.log.browser.action': '改用浏览器渲染',
+    'import.log.browser.running': '正在用本机浏览器渲染…',
+    'import.log.browser.done': '已用浏览器渲染',
+    'import.log.browser.failed': '浏览器渲染未能提取正文',
+  };
   const p4 = {
     'nav.mainLabel': '主导航',
     'nav.settings': '设置',
@@ -285,10 +291,111 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'settings.model.fetchError': '获取模型列表失败，请检查网关与密钥。',
     'settings.reset': '恢复默认',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4 });
+  const p5 = {
+    'search.region': '资料库搜索',
+    'search.label': '搜索卡片或来源',
+    'search.placeholder': '搜索题目、答案或来源',
+    'search.clear': '清空搜索',
+    'search.submit': '搜索',
+    'search.loading': '搜索中',
+    'search.results': '搜索结果',
+    'search.cardCount': '{{count}} 张卡片',
+    'search.sourceCount': '{{count}} 份',
+    'search.keys.select': '选择',
+    'search.keys.open': '打开',
+    'search.sourceFilter': '按来源筛选',
+    'search.allSources': '全部来源',
+    'search.sourceDuplicate': '{{title}} · {{kind}} · {{imported}}',
+    'search.sourceDuplicateSuffix': '{{label}}（{{index}}）',
+    'search.resetScope': '显示全部',
+    'search.empty.title': '没找到相关卡片',
+    'search.empty.body': '没有匹配「{{query}}」的题目、答案或来源。试试更短的关键词。',
+    'search.empty.edit': '换个关键词',
+    'search.error.title': '暂时无法搜索',
+    'search.error.body': '已保留关键词，请稍后重试。',
+    'search.error.retry': '重试',
+    'search.lesson.back': '返回搜索结果',
+    'search.lesson.position': '已定位到第 {{index}} 张',
+    'search.lesson.located': '搜索定位',
+    'search.lesson.expand': '展开',
+    'search.lesson.collapse': '收起',
+  };
+  const p7 = {
+    'export.title': '导出与备份',
+    'export.backup.title': '时习数据',
+    'export.backup.desc': '导出数据库副本和 JSON，包含来源、卡片与复习记录。',
+    'export.backup.action': '导出备份',
+    'export.anki.title': 'Anki 卡片',
+    'export.anki.desc': '导出可在 Anki 中导入的 CSV。',
+    'export.anki.action': '导出 Anki CSV',
+    'export.busy.action': '导出中…',
+    'export.busy.title': '正在导出…',
+    'export.busy.detail': '正在准备{{file}}。',
+    'export.done.title': '导出完成',
+    'export.done.detail': '{{file}}已生成。请在浏览器的下载记录中查看。',
+    'export.fail.title': '导出失败',
+    'export.fail.detail': '{{file}}未生成，可重试。',
+    'export.backup.file': '数据库副本和 JSON',
+    'export.anki.file': 'Anki CSV',
+    'export.retry': '重试导出',
+    'export.privacy': '导出文件可能含私人学习内容，请妥善保存。',
+  };
+  const p8 = {
+    'lesson.pdf.title': 'PDF 预览',
+    'lesson.pdf.browse': '预览 PDF',
+    'lesson.pdf.sourceOpen': '查看原文',
+    'lesson.pdf.noPage': '没有可用的引用页码',
+    'lesson.pdf.statusBrowse': '第 {{page}} 页 · 没有可用的引用页码',
+    'lesson.pdf.close': '关闭 PDF 预览',
+    'lesson.pdf.returnCourse': '返回课程',
+    'lesson.pdf.nav': '页码导航',
+    'lesson.pdf.previous': '上一页',
+    'lesson.pdf.next': '下一页',
+    'lesson.pdf.pageInput': '当前页码，输入后按回车跳转',
+    'lesson.pdf.pageCount': '/ {{total}}',
+    'lesson.pdf.viewport': 'PDF 页面',
+    'lesson.pdf.paperPage': 'PDF 第 {{page}} 页',
+    'lesson.pdf.returnQuote': '回到引用',
+    'lesson.pdf.statusOpen': '打开后将定位引用',
+    'lesson.pdf.statusFound': '已定位引用 · 第 {{page}} 页',
+    'lesson.pdf.statusNoQuote': '已打开第 {{page}} 页，未能准确定位原句',
+    'lesson.pdf.statusOther': '第 {{page}} 页 · 引用位于第 {{quotePage}} 页',
+    'lesson.pdf.statusInvalid': '请输入 1–{{total}} 之间的页码，仍停在第 {{page}} 页。',
+    'lesson.pdf.statusError': '页面尚未加载',
+    'lesson.pdf.opening': '正在打开 PDF…',
+    'lesson.pdf.openHint': '打开后会跳到引用所在页。',
+    'lesson.pdf.statusPageLoading': '页面加载中',
+    'lesson.pdf.loadingPage': '正在加载第 {{page}} 页…',
+    'lesson.pdf.openError': 'PDF 暂时打不开',
+    'lesson.pdf.errorHint': '可以重试，或返回课程继续学习。',
+    'lesson.pdf.retry': '重试',
+  };
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6, ...p7, ...p8 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {
   expect(t('today.sub', { review: 18, new: 5, minutes: 12 })).toBe('18 张复习 + 5 张新卡 · 预计 12 分钟');
   expect(() => t('today.title')).toThrow('Missing due');
+});
+
+it('renders both export file names across busy, done and fail without implicit spaces', () => {
+  const files = ['export.backup.file', 'export.anki.file'] as const;
+  const expected = {
+    'export.backup.file': {
+      'export.busy.detail': '正在准备数据库副本和 JSON。',
+      'export.done.detail': '数据库副本和 JSON已生成。请在浏览器的下载记录中查看。',
+      'export.fail.detail': '数据库副本和 JSON未生成，可重试。',
+    },
+    'export.anki.file': {
+      'export.busy.detail': '正在准备Anki CSV。',
+      'export.done.detail': 'Anki CSV已生成。请在浏览器的下载记录中查看。',
+      'export.fail.detail': 'Anki CSV未生成，可重试。',
+    },
+  } as const;
+  for (const file of files) {
+    for (const key of ['export.busy.detail', 'export.done.detail', 'export.fail.detail'] as const) {
+      expect(t(key, { file: t(file) })).toBe(expected[file][key]);
+      expect(() => t(key)).toThrow('Missing file');
+    }
+  }
 });

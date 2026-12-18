@@ -5,3 +5,10 @@
 .segment { display: inline-flex; gap: 2px; background: var(--sx-soft); border-radius: 9px; padding: 3px; }
 .segment a { padding: 6px 12px; border-radius: var(--sx-radius-sm); font-size: var(--sx-text-md); color: var(--sx-mute); line-height: 1.4; white-space: nowrap; text-decoration: none; }
 .segment a[aria-pressed=true] { background: var(--sx-panel); color: var(--sx-ink); font-weight: 600; }
+
+.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: var(--sx-text-md); color: var(--sx-accent); text-decoration: none; }
+.back:hover { text-decoration: underline; }
+
+.searchHeader { display: grid; gap: 4px; }
+.searchHeader p { margin: 0; color: var(--sx-mute); font-size: var(--sx-text-sm); }
+.searchHeader h1 { margin: 0; font: 700 var(--sx-text-xl)/1.3 var(--sx-font-serif); }

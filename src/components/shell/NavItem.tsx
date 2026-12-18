@@ -11,6 +11,7 @@ export function NavItem({ target, current, due }: Props) {
   return (
     <Link className={styles.item} href={target === 'today' ? '/' : '/' + target}
       data-testid="sh-nav-item" data-target={target} data-current={current}
+      data-act={target === 'library' ? 'entry' : undefined}
       aria-current={current ? 'page' : undefined}>
       <span>{t(`nav.${target}`)}</span>
       {target === 'today' && due > 0 &&

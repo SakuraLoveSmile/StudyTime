@@ -1,0 +1,80 @@
+name: Docker build and smoke
+
+on:
+  # Launch the first cloud check from this dedicated branch without touching main.
+  push:
+    branches: ['ci/docker-build']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: shixi-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      SHIXI_SMOKE_VOLUME: shixi-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+      SHIXI_PORT: '18124'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Linux Docker and validate Compose
+        run: |
+          docker version
+          docker compose version
+          umask 077
+          export SHIXI_RUNTIME_ENV="$RUNNER_TEMP/shixi-ci.env"
+          printf '%s\n' 'OPENAI_API_KEY=' 'OPENAI_BASE_URL=http://127.0.0.1:9/v1' 'SHIXI_MODEL=unused-ci' > "$SHIXI_RUNTIME_ENV"
+          printf 'SHIXI_RUNTIME_ENV=%s\n' "$SHIXI_RUNTIME_ENV" >> "$GITHUB_ENV"
+          docker compose config --quiet
+
+      - name: Build the production image
+        run: docker build --build-arg VCS_REF="$GITHUB_SHA" --tag shixi:local .
+
+      - name: Start two isolated containers and verify persistence
+        run: |
+          docker volume create "$SHIXI_SMOKE_VOLUME"
+          for phase in seed verify; do
+            docker run --rm --init --network none --read-only \
+              --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 \
+              --tmpfs /app/.next/cache:rw,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0755 \
+              --shm-size=1g --cap-drop ALL --security-opt no-new-privileges:true \
+              --mount "type=volume,source=$SHIXI_SMOKE_VOLUME,target=/app/data" \
+              -e SHIXI_DOCKER_SMOKE=1 --entrypoint node shixi:local deploy/docker/smoke.mjs "$phase"
+          done
+
+      - name: Verify the Linux Compose entry point over loopback
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90
+          curl --fail --silent --show-error "http://127.0.0.1:$SHIXI_PORT/settings" --output /dev/null
+          curl --fail --silent --show-error -X POST \
+            --header "Origin: http://127.0.0.1:$SHIXI_PORT" \
+            --header 'X-Shixi-Export: 1' \
+            "http://127.0.0.1:$SHIXI_PORT/api/exports/backup" --output "$RUNNER_TEMP/shixi-ci-backup.zip"
+          python3 -m zipfile --test "$RUNNER_TEMP/shixi-ci-backup.zip"
+
+      - name: Show Compose diagnostics on failure
+        if: ${{ failure() }}
+        run: |
+          if [ -f "$SHIXI_RUNTIME_ENV" ]; then
+            docker compose ps
+            docker compose logs --no-color --tail=100 shixi
+          fi
+
+      - name: Remove CI containers and test volumes
+        if: ${{ always() }}
+        run: |
+          if [ -f "$SHIXI_RUNTIME_ENV" ]; then
+            docker compose down --volumes --remove-orphans
+          fi
+          if docker volume inspect "$SHIXI_SMOKE_VOLUME" >/dev/null 2>&1; then
+            docker volume rm "$SHIXI_SMOKE_VOLUME"
+          fi

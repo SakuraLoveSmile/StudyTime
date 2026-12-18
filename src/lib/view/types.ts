@@ -1,4 +1,5 @@
 import type { FollowupChipView } from '@/lib/followup/types';
+import type { SearchHit, SearchAnswerTab } from '@/lib/search/types';
 import type { FontScale, MaxIntervalDays, Theme } from '@/lib/settings/schema';
 
 export type ISODate = string;            // 本地日期 YYYY-MM-DD
@@ -29,7 +30,11 @@ export interface TodayView {
   decks: DeckSummary[]; recent: SourceSummary[];
 }
 
-export interface LogLine { step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number }
+export interface LogLine {
+  step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number;
+  /** P1-06: a browser attempt after a thin/login failure still could not extract text. */
+  browserFailed?: boolean;
+}
 export interface DraftRow {
   id: string; q: string; a: string; quote: string; verified: boolean;
   one?: string; pts?: string[]; deep?: string; followup?: boolean;
@@ -48,6 +53,8 @@ export interface ImportView {
   drafts?: { total: number; rows: DraftRow[] };
   edit?: InitialDraftEdit;
   error?: { reason: FailReason };
+  /** P1-06: the current failed link import may offer one browser render attempt. */
+  browserAction?: boolean;
 }
 
 export interface LibraryView {
@@ -58,12 +65,17 @@ export interface LibraryView {
 }
 
 export type Where = { kind: 'section'; n: number; title: string } | { kind: 'page'; page: number };
+export type PdfPageLocation =
+  | { kind: 'known'; page: number }
+  | { kind: 'unknown' }
+  | { kind: 'invalid' };
 export interface CardView {
   id: string; q: string; one: string; pts: string[]; deep: string; followups: string[];
   followupStates?: FollowupChipView[];
   status: 'pending' | 'adopted';
   paused: boolean;
   difficulty: 1 | 2 | 3; level: MasteryLevel; where: Where;
+  pdfPageLocation?: PdfPageLocation;
   quote: { before: string; text: string; after: string; verified: boolean };
 }
 export interface LessonView {
@@ -93,12 +105,30 @@ export type ManageFrame =
   | { kind: 'delete-source'; sourceId: string }
   | { kind: 'move-source'; sourceId: string };
 
+export interface SearchFrameView {
+  draft: string;
+  query: string | null;
+  hits: SearchHit[];
+  resultState: 'results' | 'empty' | 'error';
+  filterSourceId: string | null;
+  pending: boolean;
+}
+
+export interface LessonSearchLocationView {
+  cardId: string;
+  token: string;
+  query: string;
+  answerTab: SearchAnswerTab;
+}
+
 export interface FrameView {
   shell: ShellView;
   today?: TodayView; import?: ImportView; library?: LibraryView; lesson?: LessonView; review?: ReviewView;
   settings?: SettingsView;
   lessonOpen?: LessonOpen;   // 只给截帧路由用：还原 lesson-open / lesson-deep / lesson-source 的展开态
   manage?: ManageFrame;      // 只给截帧路由用：还原管理菜单/对话框
+  searchFrame?: SearchFrameView;          // 只给截帧路由用：还原 P1-05 搜索状态
+  searchLocation?: LessonSearchLocationView; // 只给截帧路由用：还原搜索定位课程页
 }
 
 export interface SettingsToday {

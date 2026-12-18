@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { EmptyBlock } from '@/components/ui/EmptyBlock';
 import { t } from '@/copy/zh-CN';
 import { hasSources, libraryGroups, librarySubtitle, type LibraryRow } from '@/lib/derive/library';
-import type { DeckSummary, LibraryView, ManageFrame } from '@/lib/view/types';
+import type { DeckSummary, LibraryView, ManageFrame, SearchFrameView } from '@/lib/view/types';
 import { LibraryGroup } from './LibraryGroup';
+import { LibrarySearch } from './LibrarySearch';
 import { DeleteSourceDialog, MoveSourceDialog, RenameDeckDialog } from '@/components/manage/SourceDialogs';
 import styles from './LibraryScreen.module.css';
 
@@ -30,7 +31,7 @@ function rowOf(view: LibraryView, sourceId: string): { row: LibraryRow; deck: De
   return null;
 }
 
-export function LibraryScreen({ view, initialManage }: { view: LibraryView; initialManage?: ManageFrame }) {
+export function LibraryScreen({ view, initialManage, searchFrame }: { view: LibraryView; initialManage?: ManageFrame; searchFrame?: SearchFrameView }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [pendingFocus, setPendingFocus] = useState<FocusTarget | null>(null);
@@ -90,12 +91,6 @@ export function LibraryScreen({ view, initialManage }: { view: LibraryView; init
     return () => cancelAnimationFrame(frame);
   }, [view, pendingMoveFocus]);
 
-  if (!hasSources(effective)) return <>{title}
-    <EmptyBlock data-testid="lb-empty" titleTestId="lb-empty-title" bodyTestId="lb-empty-body"
-      title={t('library.empty.title')} body={t('library.empty.body')}
-      action={<Button href="/import" data-testid="lb-empty-cta">{t('action.import')}</Button>} />
-  </>;
-
   function deckFor(row: LibraryRow): DeckSummary {
     return view.groups.find((group) => group.deck.id === row.deckId)!.deck;
   }
@@ -123,14 +118,25 @@ export function LibraryScreen({ view, initialManage }: { view: LibraryView; init
     return next ? { kind: 'source', id: next.id } : { kind: 'import' };
   }
 
-  return <>
-    <header className={styles.header}>
+  if (!hasSources(effective)) return <div className={styles.page}>
+    <header className={styles.header} data-testid="lb-hdr"><div>{title}</div></header>
+    <LibrarySearch frameState={searchFrame}>
+      <EmptyBlock data-testid="lb-empty" titleTestId="lb-empty-title" bodyTestId="lb-empty-body"
+        title={t('library.empty.title')} body={t('library.empty.body')}
+        action={<Button href="/import" data-testid="lb-empty-cta">{t('action.import')}</Button>} />
+    </LibrarySearch>
+  </div>;
+
+  return <div className={styles.page}>
+    <header className={styles.header} data-testid="lb-hdr">
       <div>{title}<p className={styles.sub} data-testid="lb-sub">{librarySubtitle(effective)}</p></div>
-      <Button href="/import" data-testid="lb-import">{t('action.import')}</Button>
+      <Button href="/import" className={styles.importButton} data-testid="lb-import">{t('action.import')}</Button>
     </header>
-    {groups.map(group => <LibraryGroup key={group.deck} group={group}
-      initialSourceId={initialManage?.kind === 'source-menu' ? initialManage.sourceId : undefined}
-      onMove={openMove} onRename={openRename} onDelete={openDelete} />)}
+    <LibrarySearch frameState={searchFrame}>
+      {groups.map(group => <LibraryGroup key={group.deck} group={group}
+        initialSourceId={initialManage?.kind === 'source-menu' ? initialManage.sourceId : undefined}
+        onMove={openMove} onRename={openRename} onDelete={openDelete} />)}
+    </LibrarySearch>
     {dialog?.kind === 'rename' && <RenameDeckDialog deck={dialog.deck} initialName={dialog.initialName}
       otherDeckNames={view.decks.filter((deck) => deck.id !== dialog.deck.id).map((deck) => deck.name)}
       onClose={() => setDialog(null)}
@@ -168,5 +174,5 @@ export function LibraryScreen({ view, initialManage }: { view: LibraryView; init
         }
         return result;
       }} />}
-  </>;
+  </div>;
 }

@@ -5,9 +5,9 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/start-local.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start-local.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -15,7 +15,8 @@
     "capture": "tsx scripts/capture-frames.ts",
     "db:generate": "drizzle-kit generate",
     "ingest:check": "tsx scripts/ingest-check.ts",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "capture:pdf": "tsx scripts/capture-pdf-preview.ts"
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0",
@@ -24,6 +25,8 @@
     "linkedom": "0.18.15",
     "next": "16.5.0",
     "openai": "7.71.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.65.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "ts-fsrs": "6.0.1",

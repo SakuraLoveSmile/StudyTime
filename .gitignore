@@ -2,6 +2,7 @@ node_modules/
 .next/
 data/
 .env.local
+deploy/docker/runtime.env
 artifacts/
 test-results/
 playwright-report/

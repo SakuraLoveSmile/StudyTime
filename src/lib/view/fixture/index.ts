@@ -3,14 +3,15 @@ import { shellFixture } from './shell';
 import { todayFixture } from './today';
 import { importFixture } from './import';
 import { libraryFixture } from './library';
-import { lessonFixture } from './lesson';
+import { isPdfFixtureState, lessonFixture, pdfLessonFixture } from './lesson';
 import { reviewFixture } from './review';
 import { draftEditImportFixture, draftEditLessonFixture } from './draftEdit';
 import { followupImportFixture, followupLessonFixture, followupLibraryFixture, followupReviewFixture } from './followup';
 import { manageFixture } from './manage';
 import { isSettingsState, settingsFixture } from './settings';
+import { isSearchFrameState, searchFrameFixture, searchLessonFixture, searchLibraryView } from './search';
 
-export function fixtureView(state: string, options: { scale?: number } = {}): FrameView {
+export function fixtureView(state: string, options: { scale?: number; source?: string } = {}): FrameView {
   const shell = shellFixture(state);
   if (isSettingsState(state)) {
     return { shell, settings: settingsFixture(state, options.scale) };
@@ -18,7 +19,12 @@ export function fixtureView(state: string, options: { scale?: number } = {}): Fr
   if (state.startsWith('import-edit-') || state === 'import-review-edited') {
     return { shell, import: draftEditImportFixture(state) };
   }
+  if (isSearchFrameState(state)) {
+    if (state === 'lesson') return { shell, ...searchLessonFixture() };
+    return { shell, library: searchLibraryView(), searchFrame: searchFrameFixture(state, { source: options.source }) };
+  }
   if (state === 'lesson-edited') return { shell, ...draftEditLessonFixture() };
+  if (isPdfFixtureState(state)) return { shell, ...pdfLessonFixture(state) };
   if (state.startsWith('lesson-fu-')) return { shell, ...followupLessonFixture(state) };
   if (state === 'review-fu-generating') return { shell, review: followupReviewFixture() };
   if (state === 'import-fu-draft') return { shell, import: followupImportFixture() };

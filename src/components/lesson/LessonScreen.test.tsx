@@ -129,10 +129,13 @@ it('B-17 renders unverified and text source quotes and a PDF page link', async (
   expect(by('ls-orig-link')).toHaveAttribute('href',sample.url);
   rerender(<LessonScreen view={{ ...sample, kind: 'text', sections }} initialOpen={lessonOpen} />);
   expect(screen.queryByTestId('ls-orig-link')).toBeNull();
-  const pdfCard = { ...card, where: { kind: 'page' as const, page: 7 } };
+  const pdfCard = { ...card, where: { kind: 'page' as const, page: 7 }, pdfPageLocation: { kind: 'known' as const, page: 7 } };
   rerender(<LessonScreen view={{ ...sample, sourceId: 'pdf-id', kind: 'pdf', sections: [{ ...section, cards: [pdfCard] }] }} initialOpen={lessonOpen} />);
-  expect(by('ls-orig-link')).toHaveAttribute('href','/files/pdf-id.pdf#page=7');
-  expect(by('ls-orig-link')).toHaveAttribute('rel','noopener noreferrer');
+  expect(by('ls-orig-link').tagName).toBe('BUTTON');
+  expect(by('ls-orig-link')).toHaveTextContent(t('lesson.orig.pdf', { page: 7 }));
+  expect(by('ls-orig-link')).not.toHaveAttribute('href');
+  expect(by('ls-orig-link')).not.toHaveAttribute('target');
+  expect(by('ls-orig-link')).not.toHaveAttribute('rel');
   await user.click(by('ls-srcbtn'));
   expect(screen.queryByTestId('ls-orig')).toBeNull();
 });
