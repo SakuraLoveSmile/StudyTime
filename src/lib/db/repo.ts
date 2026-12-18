@@ -203,13 +203,15 @@ export function getSourceText(sourceId: string, db: Db = getDb()): { text: strin
   return row ? { text: row.text, chars: row.chars } : null;
 }
 
-export function startRun(sourceId: string, db: Db = getDb()): Run {
+export function startRun(sourceId: string, db: Db = getDb(), kind: 'import' | 'browser' = 'import'): Run {
   const row: Run = {
     id: randomUUID(),
     sourceId,
     startedAt: nowIso(),
     finishedAt: null,
     status: 'running',
+    kind,
+    browserAttemptedAt: null,
     log: [],
     seconds: null,
     costUsd: null,
@@ -217,6 +219,25 @@ export function startRun(sourceId: string, db: Db = getDb()): Run {
   };
   db.insert(runs).values(row).run();
   return row;
+}
+
+export function getRun(id: string, db: Db = getDb()): Run | null {
+  return db.select().from(runs).where(eq(runs.id, id)).get() ?? null;
+}
+
+/** Atomically consume the single browser attempt allowed for one failed ordinary run. */
+export function claimBrowserAttempt(runId: string, db: Db = getDb()): boolean {
+  const result = db
+    .update(runs)
+    .set({ browserAttemptedAt: nowIso() })
+    .where(and(
+      eq(runs.id, runId),
+      eq(runs.status, 'failed'),
+      eq(runs.kind, 'import'),
+      isNull(runs.browserAttemptedAt),
+    ))
+    .run() as { changes: number };
+  return result.changes === 1;
 }
 
 export function appendRunLog(runId: string, line: LogLine, db: Db = getDb()): Run {

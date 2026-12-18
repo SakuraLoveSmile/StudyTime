@@ -240,6 +240,12 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03, P1-
     'source.move.source': '来源：{{title}} · 当前主题：{{deck}}',
     'source.move.failed': '移动失败，请重试',
   };
+  const p6 = {
+    'import.log.browser.action': '改用浏览器渲染',
+    'import.log.browser.running': '正在用本机浏览器渲染…',
+    'import.log.browser.done': '已用浏览器渲染',
+    'import.log.browser.failed': '浏览器渲染未能提取正文',
+  };
   const p4 = {
     'nav.mainLabel': '主导航',
     'nav.settings': '设置',
@@ -314,7 +320,7 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03, P1-
     'search.lesson.expand': '展开',
     'search.lesson.collapse': '收起',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5 });
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

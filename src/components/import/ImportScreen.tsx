@@ -23,6 +23,7 @@ export interface ImportScreenProps {
   onValidateQuote?: (quote: string) => Promise<boolean>;
   onSaveDraft?: (cardId: string, values: DraftEditValues) => Promise<DraftRow>;
   onDraftSaved?: (row: DraftRow) => void;
+  onBrowserRetry?: () => Promise<void>;
 }
 
 const modes = (['link', 'pdf', 'text'] as const).map(mode => ({
@@ -56,7 +57,7 @@ function matchesSource(view: ImportView, input: ImportInput, submittedFile?: Fil
 }
 
 export function ImportScreen({
-  view, onStart, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved,
+  view, onStart, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved, onBrowserRetry,
 }: ImportScreenProps) {
   const [input, setInput] = useState<ImportInput>(() => ({ mode: view.mode, url: view.input.url, text: view.input.text }));
   const [options, setOptions] = useState<ImportOptions>(() => ({
@@ -66,8 +67,11 @@ export function ImportScreen({
   const [submittedFile, setSubmittedFile] = useState<File>();
   const start = usePendingAction();
   const adopt = usePendingAction();
+  const browser = usePendingAction();
   const run = runButton(view, matchesSource(view, input, submittedFile), input);
   const busy = run.busy || start.pending;
+  const showBrowserAction = !!view.browserAction && view.phase === 'error' && !busy &&
+    input.mode === 'link' && input.url.trim() === view.input.url.trim();
   const frameValidate = onValidateQuote ?? (view.edit ? async () => true : undefined);
   const frameSave = onSaveDraft ?? (view.edit
     ? async (cardId, values) => ({
@@ -104,7 +108,8 @@ export function ImportScreen({
         {t(busy ? 'import.run.busy' : run.key)}
       </Button></div>
     </form>
-    <LogPanel view={view} mode={input.mode} />
+    <LogPanel view={view} mode={input.mode} showBrowserAction={showBrowserAction}
+      onBrowserRetry={onBrowserRetry ? () => { void browser.invoke(onBrowserRetry); } : undefined} />
     {view.phase === 'review' && view.drafts && view.drafts.total > 0 && (
       <DraftsReview key={view.sourceId} view={view} total={view.drafts.total} pending={adopt.pending}
         onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson}

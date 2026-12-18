@@ -227,6 +227,7 @@
       "d": "HTTP 403 · 页面可能需要登录",
       "t": "1.4s"
     },
+    "browserAction": true,
     "draftTotal": 34,
     "drafts": [
       {
