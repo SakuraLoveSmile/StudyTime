@@ -414,6 +414,38 @@ describe('P1-07 adapter IF-03: schema fingerprint fails closed (B-10/ARCHITECTUR
     process.env.SHIXI_DB = path;
   }
 
+  it('preserves accepted search indexes and browser-attempt metadata across a standalone backup', async () => {
+    process.env.SHIXI_DB = join(root, 'integrated.db');
+    writer = createFixtureDb(process.env.SHIXI_DB);
+    writer.$client.prepare("UPDATE runs SET kind = 'browser', browser_attempted_at = ? WHERE id = 'run-1'")
+      .run('2026-12-18T00:00:00.000Z');
+    writer.$client.prepare("UPDATE cards SET lesson_section_id = 'ls-1' WHERE id = 'card-a'").run();
+    const data = await readExportData('backup', signal()) as BackupExportData;
+    const restoredPath = join(root, 'integrated-restored.sqlite');
+    writeFileSync(restoredPath, data.snapshot);
+    const restored = new Database(restoredPath, { readonly: true, fileMustExist: true });
+    try {
+      expect(restored.prepare("SELECT kind, browser_attempted_at FROM runs WHERE id = 'run-1'").get())
+        .toEqual({ kind: 'browser', browser_attempted_at: '2026-12-18T00:00:00.000Z' });
+      expect(restored.prepare('SELECT card_id FROM card_search_fts WHERE card_search_fts MATCH ?').all('"题 A"'))
+        .toEqual([{ card_id: 'card-a' }]);
+      expect(restored.pragma('integrity_check', { simple: true })).toBe('ok');
+      expect(restored.pragma('foreign_key_check')).toEqual([]);
+    } finally {
+      restored.close();
+    }
+    expect(tempEntries()).toEqual([]);
+  });
+
+  it('still rejects a replaced known search trigger SQL before any backup', async () => {
+    process.env.SHIXI_DB = join(root, 'altered-search.db');
+    writer = createFixtureDb(process.env.SHIXI_DB);
+    writer.$client.exec('DROP TRIGGER card_search_cards_update');
+    writer.$client.exec('CREATE TRIGGER card_search_cards_update AFTER UPDATE ON cards BEGIN SELECT 1; END');
+    await expect(readExportData('backup', signal())).rejects.toMatchObject({ reason: 'schema' });
+    expect(tempEntries()).toEqual([]);
+  });
+
   it('rejects an unauthorized new column even when every value is NULL', async () => {
     rejectWithFreshDb('new-column', (raw) => {
       raw.exec('ALTER TABLE cards ADD COLUMN secret_credential text');

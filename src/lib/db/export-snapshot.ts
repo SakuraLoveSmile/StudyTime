@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,7 +71,8 @@ interface TableFingerprint {
   fks: string[];
 }
 
-// Fixed reviewed contract for the release schema at main 07ff287 (schema.ts + migrations 0000-0004).
+// Fixed release contract: P1-04 schema plus accepted P1-05 search and P1-06 browser metadata.
+// Only the explicitly pinned search SQL objects below are added; unknown objects still fail closed.
 // Never learned from the database being exported.
 const EXPECTED_TABLES: Record<string, TableFingerprint> = {
   cards: {
@@ -170,6 +172,8 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
       ['seconds', 'REAL', 0, null, 0, 0],
       ['cost_usd', 'REAL', 0, null, 0, 0],
       ['usage', 'TEXT', 0, null, 0, 0],
+      ['kind', 'TEXT', 1, "'import'", 0, 0],
+      ['browser_attempted_at', 'TEXT', 0, null, 0, 0],
     ],
     fks: ['sources|source_id|id|NO ACTION|CASCADE|NONE'],
   },
@@ -235,7 +239,25 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
   },
 };
 
+const EXPECTED_SEARCH_SQL = new Map<string, string>([
+  ["table|card_search_fts|card_search_fts|named", '83a840cc6d43c0ddb54c9e0a96d1d5ce09a7a6896d57c79e67558fbb92f97991'],
+  ["table|card_search_fts_config|card_search_fts_config|named", '6c432ae7d01c0dba26d2e8122d7b6171644757aa5f18d3983c16520624eac335'],
+  ["table|card_search_fts_content|card_search_fts_content|named", 'd00a50929e9693300ecdf6532c39c6bc23486e60528153c6694ee2a5532d01a2'],
+  ["table|card_search_fts_data|card_search_fts_data|named", '0011871bad2ba7c08a61d12a5f4325c1ae21c61012eedff3b0b5f448baacdcd3'],
+  ["table|card_search_fts_docsize|card_search_fts_docsize|named", 'b4855aae61eea5143b402eaf9015811e273882ff55a3fb70e4f194b494bee4c2'],
+  ["table|card_search_fts_idx|card_search_fts_idx|named", 'd6ea5ccf07dab9ed8e7baafcc9cc1ac7fe10f3162a8968a81651410b42ed84dc'],
+  ["trigger|card_search_cards_delete|cards|named", '5e80485c1043b8055d27bdacd50f5d5c0075ca5af04739439427aad15c7941b8'],
+  ["trigger|card_search_cards_insert|cards|named", '390e9d94cb5026c09a756a578f05bd06bfe2c284a4b7c95ba62b2a3c63394910'],
+  ["trigger|card_search_cards_update|cards|named", '54de1c86da4228fd854fc607c246542aed70be318fed56e6c535d90f3cf3fa2b'],
+  ["trigger|card_search_lesson_sections_delete|lesson_sections|named", '552ef8c1ab6e48b5ac12512b522e84caa3ca6126a518219f8be99860d1789afd'],
+  ["trigger|card_search_lesson_sections_update|lesson_sections|named", 'd695e2f99d571aabd89f99409e92046c242ed0a76df208c1d823be305ac02c9a'],
+  ["trigger|card_search_sources_delete|sources|named", 'a25aa852db4ec48e6d9bd8f2c34169349e595a8177b5a1ef4feab44e203fe2d3'],
+  ["trigger|card_search_sources_update|sources|named", '324f305d89a675e2e4b6e28dd0950b11f52b19be46c1659e558c76eb2610c82e'],
+  ["view|card_search_projection|card_search_projection|named", '5e34bc78738fff2dbf6b83e1aa22518744c2d373de22f307535f7fe7e76c1881'],
+]);
+
 const EXPECTED_OBJECTS = new Set<string>([
+  ...EXPECTED_SEARCH_SQL.keys(),
   'index|cards_followup_key_idx|cards|named',
   'index|cards_source_status_idx|cards|named',
   'index|cards_status_due_idx|cards|named',
@@ -273,6 +295,8 @@ const EXPECTED_MIGRATIONS: [string, number][] = [
   ['46aad6047c6aeaa6e016e4b5d704032d69de5dfe0d076a6cf086b250183dbbbf', 1796712015740],
   ['feab0f44807d08e82ab2f082ec858a62754c0190923260b83f84950fc131038f', 1796894494994],
   ['b01198098cab84282095f8d5301ce16cca075d28053c9a3990f6d4cd7608e13e', 1797313690320],
+  ['e9b78a8f0dda65e4048429817db9988bdf43fe3bdc73402e5d4e2cd7723fcebd', 1797388144021],
+  ['56de804921ab201b584a41ac17813b0b1a4a0f334298a3a92f4e8d8b6c723d3c', 1797405833342],
 ];
 
 interface SchemaObjectRow {
@@ -315,6 +339,13 @@ function validateSchema(db: Database.Database): void {
     const key = `${object.type}|${object.name}|${object.tbl_name}|${kind}`;
     if (!EXPECTED_OBJECTS.has(key) || seen.has(key)) throw new ExportSnapshotError('schema');
     seen.add(key);
+    const searchSqlHash = EXPECTED_SEARCH_SQL.get(key);
+    if (searchSqlHash !== undefined) {
+      if (object.sql === null || createHash('sha256').update(object.sql).digest('hex') !== searchSqlHash) {
+        throw new ExportSnapshotError('schema');
+      }
+      continue;
+    }
     if (object.type !== 'table' && object.type !== 'index') throw new ExportSnapshotError('schema');
     if (object.type === 'table' && object.sql === null) throw new ExportSnapshotError('schema');
   }

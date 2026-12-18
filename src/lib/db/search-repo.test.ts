@@ -247,7 +247,7 @@ describe('B-08 migration and index lifecycle', () => {
     expect(snapshot(db.$client, 'lesson_sections')).toBe(before.lesson_sections);
     expect(snapshot(db.$client, 'reviews')).toBe(before.reviews);
     expect(db.$client.prepare('SELECT COUNT(*) AS count FROM "__drizzle_migrations"').get()).toEqual({
-      count: 2,
+      count: 1 + journal().entries.filter((entry) => entry.idx > 4).length,
     });
     closeDatabase(db);
     opened.splice(opened.indexOf(db), 1);
