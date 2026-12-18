@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cards, settings } from '../../src/lib/db/schema';
 import { acquireSeedLock, releaseSeedLock, seedE2E, withE2EDb } from './seed';
@@ -7,6 +7,50 @@ import { acquireSeedLock, releaseSeedLock, seedE2E, withE2EDb } from './seed';
 test.setTimeout(120_000);
 
 const MODEL_LIST: string[] = JSON.parse(readFileSync('src/lib/view/fixture/settings.json', 'utf8')).models17;
+
+const SETTINGS_STOPS = [
+  'st-theme-system', 'st-theme-light', 'st-theme-dark',
+  'st-scale-standard', 'st-scale-medium', 'st-scale-large',
+  'st-daily-minus', 'st-daily-new', 'st-daily-plus',
+  'st-interval-60', 'st-interval-120', 'st-interval-240', 'st-interval-365',
+  'st-model-id', 'st-model-fetch', 'st-model-select',
+];
+const NORMAL_STOPS = [...SETTINGS_STOPS, 'ex-backup', 'ex-anki', 'st-reset'];
+const FAILED_STOPS = [...SETTINGS_STOPS, 'ex-backup', 'ex-anki', 'ex-retry', 'st-reset'];
+const BUSY_STOPS = [...SETTINGS_STOPS, 'st-reset'];
+
+async function domTabStops(page: Page): Promise<string[]> {
+  return page.locator('[data-testid="st-page"]').evaluate((root) => Array.from(root.querySelectorAll<HTMLElement>('button, input, select'))
+    .filter((element) => element.tabIndex >= 0 && !element.hasAttribute('disabled') && !element.closest('[hidden]'))
+    .map((element) => element.dataset.testid ?? ''));
+}
+
+async function tabThrough(page: Page, count: number): Promise<string[]> {
+  await page.getByTestId('st-theme-system').focus();
+  const seen: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    if (index > 0) await page.keyboard.press('Tab');
+    seen.push(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid ?? ''));
+  }
+  return seen;
+}
+
+function exportResponseFor(kind: 'backup' | 'csv', bytes = Buffer.from([80, 75, 3, 4])) {
+  const backup = kind === 'backup';
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  return {
+    status: 200,
+    headers: {
+      'Content-Type': backup ? 'application/zip' : 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${backup ? 'shixi-backup-20261217T000000Z.zip' : 'shixi-anki-20261217T000000Z.csv'}"`,
+      'X-Shixi-Bytes': String(bytes.byteLength),
+      'X-Shixi-SHA256': digest,
+      'Cache-Control': 'private, no-store, no-transform',
+      'X-Content-Type-Options': 'nosniff',
+    },
+    body: bytes,
+  };
+}
 
 test.beforeEach(async () => {
   await acquireSeedLock();
@@ -359,14 +403,167 @@ test('B-ST-09 keyboard radio groups, Enter activation and tab order work', async
   await expect(page.getByTestId('st-interval-60')).toBeFocused();
   await expect(page.getByTestId('st-interval-60')).toHaveAttribute('aria-pressed', 'true');
 
-  const focusable = page.locator('[data-testid="st-page"] button:not(:disabled), [data-testid="st-page"] input:not(:disabled), [data-testid="st-page"] select:not(:disabled)');
-  await expect(focusable).toHaveCount(17);
-  // Every control is reachable in DOM order by Tab.
-  await page.getByTestId('st-theme-system').focus();
-  const seen: string[] = [];
-  for (let i = 0; i < 17; i += 1) {
-    if (i > 0) await page.keyboard.press('Tab');
-    seen.push(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid ?? ''));
+  // P1-07 HANDOFF §4.2: DOM order and real Tab order both follow the fixed Settings order.
+  expect(await domTabStops(page)).toEqual(NORMAL_STOPS);
+  expect(NORMAL_STOPS.filter((id) => !id.startsWith('ex-'))).toEqual([...SETTINGS_STOPS, 'st-reset']);
+  expect(await page.getByTestId('ex-retry').count()).toBe(1);
+  expect(await page.getByTestId('ex-retry').isHidden()).toBe(true);
+  expect(await tabThrough(page, NORMAL_STOPS.length)).toEqual(NORMAL_STOPS);
+  expect(await tabThrough(page, NORMAL_STOPS.length)).not.toContain('ex-retry');
+});
+
+function expectedExportStops(
+  phase: 'entry' | 'busy' | 'done' | 'fail',
+  options: { limit?: 5 | 100; fetching?: boolean } = {},
+): string[] {
+  const base = SETTINGS_STOPS.filter((id) => {
+    if (options.limit === 5 && id === 'st-daily-minus') return false;
+    if (options.limit === 100 && id === 'st-daily-plus') return false;
+    if (options.fetching && (id === 'st-model-fetch' || id === 'st-model-select')) return false;
+    return true;
+  });
+  if (phase === 'busy') return [...base, 'st-reset'];
+  const stops = [...base, 'ex-backup', 'ex-anki'];
+  if (phase === 'fail') stops.push('ex-retry');
+  stops.push('st-reset');
+  return stops;
+}
+
+test('P1-07 Settings Tab section covers backup and CSV normal, success, failure and busy with hidden retry unreachable', async ({ page }) => {
+  const route = '**/api/exports/**';
+  let mode: 'fail' | 'ok' | 'holdOk' = 'ok';
+  let release: (() => void) | null = null;
+  await page.route(route, async (request) => {
+    const kind = request.request().url().endsWith('/csv') ? 'csv' : 'backup';
+    if (mode === 'fail') {
+      await request.fulfill({ status: 500, json: { code: 'EXPORT_FAILED' } });
+      return;
+    }
+    if (mode === 'holdOk') {
+      await new Promise<void>((resolve) => { release = resolve; });
+      await request.fulfill(exportResponseFor(kind));
+      return;
+    }
+    await request.fulfill(exportResponseFor(kind));
+  });
+
+  for (const kind of ['backup', 'csv'] as const) {
+    mode = 'ok';
+    await page.goto('/settings');
+    await expect(page.getByTestId('ex-section')).toBeVisible();
+    expect(await domTabStops(page)).toEqual(NORMAL_STOPS);
+    expect(await page.getByTestId('ex-retry').isHidden()).toBe(true);
+    expect(await tabThrough(page, NORMAL_STOPS.length)).toEqual(NORMAL_STOPS);
+    const initiator = page.getByTestId(kind === 'backup' ? 'ex-backup' : 'ex-anki');
+    const other = page.getByTestId(kind === 'backup' ? 'ex-anki' : 'ex-backup');
+
+    mode = 'holdOk';
+    await initiator.click();
+    await expect(initiator).toBeDisabled();
+    await expect(other).toBeDisabled();
+    await expect(initiator).toHaveText('导出中…');
+    await expect(other).toHaveText(kind === 'backup' ? '导出 Anki CSV' : '导出备份');
+    await expect(page.getByTestId('ex-retry')).toBeHidden();
+    expect(await domTabStops(page)).toEqual(BUSY_STOPS);
+    const busySeen = await tabThrough(page, BUSY_STOPS.length);
+    expect(busySeen).toEqual(BUSY_STOPS);
+    expect(busySeen).not.toContain('ex-backup');
+    expect(busySeen).not.toContain('ex-anki');
+    expect(busySeen).not.toContain('ex-retry');
+    await expect.poll(() => release !== null).toBe(true);
+    (release as (() => void) | null)?.();
+    release = null;
+    await expect(page.getByTestId('ex-status')).toContainText('导出完成');
+    await expect(page.getByTestId('ex-retry')).toBeHidden();
+    expect(await domTabStops(page)).toEqual(NORMAL_STOPS);
+    expect(await tabThrough(page, NORMAL_STOPS.length)).toEqual(NORMAL_STOPS);
+
+    mode = 'fail';
+    await initiator.click();
+    await expect(page.getByTestId('ex-status')).toContainText('导出失败');
+    await expect(page.getByTestId('ex-retry')).toBeVisible();
+    expect(await domTabStops(page)).toEqual(FAILED_STOPS);
+    const failedSeen = await tabThrough(page, FAILED_STOPS.length);
+    expect(failedSeen).toEqual(FAILED_STOPS);
+    expect(failedSeen.indexOf('ex-retry')).toBe(failedSeen.indexOf('ex-anki') + 1);
+    expect(failedSeen.indexOf('st-reset')).toBe(failedSeen.indexOf('ex-retry') + 1);
   }
-  expect(seen).toEqual(await focusable.evaluateAll((elements) => elements.map((element) => (element as HTMLElement).dataset.testid)));
+});
+
+test('P1-07 daily limit endpoints composed with model fetching keep both export kinds in the fixed tab order', async ({ page }) => {
+  let modelRelease: (() => void) | null = null;
+  await page.route('**/api/settings/models', async (route) => {
+    await new Promise<void>((resolve) => { modelRelease = resolve; });
+    await route.fulfill({ json: { ok: true, models: MODEL_LIST } });
+  });
+  let exportRelease: (() => void) | null = null;
+  let exportMode: 'holdOk' | 'fail' = 'holdOk';
+  await page.route('**/api/exports/**', async (route) => {
+    const kind = route.request().url().endsWith('/csv') ? 'csv' : 'backup';
+    if (exportMode === 'fail') {
+      await route.fulfill({ status: 500, json: { code: 'EXPORT_FAILED' } });
+      return;
+    }
+    await new Promise<void>((resolve) => { exportRelease = resolve; });
+    await route.fulfill(exportResponseFor(kind));
+  });
+
+  let currentLimit = 20;
+  for (const limit of [5, 100] as const) {
+    for (const kind of ['backup', 'csv'] as const) {
+      await page.goto('/settings');
+      if (currentLimit !== limit) {
+        const dailyInput = page.getByTestId('st-daily-new');
+        await dailyInput.fill(String(limit));
+        await dailyInput.press('Enter');
+        await waitSaved(page);
+        currentLimit = limit;
+      }
+      await expect(page.getByTestId(limit === 5 ? 'st-daily-minus' : 'st-daily-plus')).toBeDisabled();
+      await expect(page.getByTestId(limit === 5 ? 'st-daily-plus' : 'st-daily-minus')).toBeEnabled();
+      await page.getByTestId('st-model-fetch').click();
+      await expect(page.getByTestId('st-model-fetch')).toBeDisabled();
+      await expect(page.getByTestId('st-model-select')).toBeDisabled();
+
+      const entry = expectedExportStops('entry', { limit, fetching: true });
+      expect(entry).toHaveLength(16);
+      expect(await domTabStops(page)).toEqual(entry);
+      expect(await tabThrough(page, entry.length)).toEqual(entry);
+      const initiator = page.getByTestId(kind === 'backup' ? 'ex-backup' : 'ex-anki');
+      const other = page.getByTestId(kind === 'backup' ? 'ex-anki' : 'ex-backup');
+
+      exportMode = 'holdOk';
+      await initiator.click();
+      await expect(initiator).toBeDisabled();
+      await expect(other).toBeDisabled();
+      const busy = expectedExportStops('busy', { limit, fetching: true });
+      expect(busy).toHaveLength(14);
+      expect(await domTabStops(page)).toEqual(busy);
+      expect(await tabThrough(page, busy.length)).toEqual(busy);
+      await expect.poll(() => exportRelease !== null).toBe(true);
+      (exportRelease as (() => void) | null)?.();
+      exportRelease = null;
+      await expect(page.getByTestId('ex-status')).toContainText('导出完成');
+      const done = expectedExportStops('done', { limit, fetching: true });
+      expect(done).toHaveLength(16);
+      expect(await domTabStops(page)).toEqual(done);
+      expect(await tabThrough(page, done.length)).toEqual(done);
+
+      exportMode = 'fail';
+      await initiator.click();
+      await expect(page.getByTestId('ex-status')).toContainText('导出失败');
+      await expect(page.getByTestId('ex-retry')).toBeVisible();
+      const failed = expectedExportStops('fail', { limit, fetching: true });
+      expect(failed).toHaveLength(17);
+      expect(await domTabStops(page)).toEqual(failed);
+      const failedSeen = await tabThrough(page, failed.length);
+      expect(failedSeen).toEqual(failed);
+      expect(failedSeen.indexOf('ex-retry')).toBe(failedSeen.indexOf('ex-anki') + 1);
+      expect(failedSeen.indexOf('st-reset')).toBe(failedSeen.indexOf('ex-retry') + 1);
+
+      (modelRelease as (() => void) | null)?.();
+      modelRelease = null;
+      await page.waitForTimeout(50);
+    }
+  }
 });

@@ -309,7 +309,25 @@ export const zhCN = {
   "search.lesson.position": "已定位到第 {{index}} 张",
   "search.lesson.located": "搜索定位",
   "search.lesson.expand": "展开",
-  "search.lesson.collapse": "收起"
+  "search.lesson.collapse": "收起",
+  "export.title": "导出与备份",
+  "export.backup.title": "时习数据",
+  "export.backup.desc": "导出数据库副本和 JSON，包含来源、卡片与复习记录。",
+  "export.backup.action": "导出备份",
+  "export.anki.title": "Anki 卡片",
+  "export.anki.desc": "导出可在 Anki 中导入的 CSV。",
+  "export.anki.action": "导出 Anki CSV",
+  "export.busy.action": "导出中…",
+  "export.busy.title": "正在导出…",
+  "export.busy.detail": "正在准备{{file}}。",
+  "export.done.title": "导出完成",
+  "export.done.detail": "{{file}}已生成。请在浏览器的下载记录中查看。",
+  "export.fail.title": "导出失败",
+  "export.fail.detail": "{{file}}未生成，可重试。",
+  "export.backup.file": "数据库副本和 JSON",
+  "export.anki.file": "Anki CSV",
+  "export.retry": "重试导出",
+  "export.privacy": "导出文件可能含私人学习内容，请妥善保存。"
 } as const;
 
 export type CopyKey = Exclude<keyof typeof zhCN, 'date.weekdays'>;

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
 import { capturePage } from './capture-page';
+import { encodeBackup, encodeCsv } from '../src/lib/export/format';
 import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Frame } from './frame-matrix';
 
 const { values } = parseArgs({ options: {
@@ -40,6 +42,8 @@ const packageHooks = packageDir && existsSync(join(packageDir, 'inventory/hooks.
 const inventoryHooks = packageHooks
   ? { frame: 'app', ...packageHooks }
   : { root: '[data-testid="sh-app"]', convention: 'testid-lower', frame: 'app' };
+const exportPackage = source.manifest.states.includes('backup-busy');
+const exportStates = new Set(['entry', 'backup-busy', 'backup-done', 'backup-fail', 'csv-busy', 'csv-done', 'csv-fail']);
 
 const managementModalStates = new Set([
   'lesson-delete-card', 'library-move-source', 'library-rename-deck', 'library-delete-source',
@@ -68,15 +72,18 @@ async function capture(browser: Browser, frame: Frame) {
   const params = new URLSearchParams(query);
   const scaleParam = params.get('scale');
   const scale = scaleParam ?? '1';
-  const settingsFrame = frame.state.startsWith('settings-');
+  const exportState = exportPackage && exportStates.has(frame.state);
+  const settingsFrame = frame.state.startsWith('settings-') || exportState;
   const searchLessonFrame = frame.state === 'lesson';
   const page = await browser.newPage({
-    viewport: { width, height: width === 1280 ? 800 : 844 }, deviceScaleFactor: source.manifest.dpr,
+    viewport: { width, height: exportState ? 900 : width === 1280 ? 800 : 844 }, deviceScaleFactor: source.manifest.dpr,
     colorScheme: frame.theme, reducedMotion: browserSettings.reducedMotion,
   });
+  const routeControl: { release: (() => void) | null } = { release: null };
   try {
     await page.clock.setFixedTime(new Date(2026, 11, 3, 9));
-    const search = new URLSearchParams({ state: frame.state, w: String(width) });
+    const pageState = exportState ? 'settings-default' : frame.state;
+    const search = new URLSearchParams({ state: pageState, w: String(width) });
     if (scaleParam !== null) search.set('scale', scaleParam);
     const sourceParam = params.get('source');
     if (sourceParam) search.set('source', sourceParam);
@@ -102,6 +109,46 @@ async function capture(browser: Browser, frame: Frame) {
     }
     if (scale !== '1') await page.addStyleTag({ content: `:root { --font-scale: ${scale}; }` });
     await page.evaluate(() => document.fonts.ready);
+    if (exportState && frame.state !== 'entry') {
+      const kind = frame.state.startsWith('backup') ? 'backup' : 'csv';
+      const mode = frame.state.endsWith('-busy') ? 'busy' : frame.state.endsWith('-done') ? 'done' : 'fail';
+      const bytes = kind === 'backup'
+        ? encodeBackup({ kind: 'backup', snapshot: Buffer.from('SQLite format 3\0'), sources: [], cards: [], reviews: [] })
+        : encodeCsv([]);
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      const headers = {
+        'Content-Type': kind === 'backup' ? 'application/zip' : 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${kind === 'backup' ? 'shixi-backup-20261203T090000Z.zip' : 'shixi-anki-20261203T090000Z.csv'}"`,
+        'X-Shixi-Bytes': String(bytes.byteLength),
+        'X-Shixi-SHA256': digest,
+        'Cache-Control': 'private, no-store, no-transform',
+        'X-Content-Type-Options': 'nosniff',
+      };
+      await page.route('**/api/exports/**', async (route) => {
+        if (mode === 'busy') {
+          await new Promise<void>((resolve) => { routeControl.release = resolve; });
+          try { await route.abort(); } catch { /* page closed */ }
+          return;
+        }
+        if (mode === 'fail') {
+          await route.fulfill({ status: 500, json: { code: 'EXPORT_FAILED' } });
+          return;
+        }
+        await route.fulfill({ status: 200, headers, body: bytes });
+      });
+      await page.getByTestId(kind === 'backup' ? 'ex-backup' : 'ex-anki').click();
+      const expectedTitle = mode === 'busy' ? '正在导出…' : mode === 'done' ? '导出完成' : '导出失败';
+      await page.waitForFunction(
+        (title) => (document.querySelector('[data-testid="ex-status"]')?.textContent ?? '').includes(title as string),
+        expectedTitle,
+      );
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.mouse.move(width - 1, 1);
+      await page.waitForTimeout(30);
+    }
+    if (packageDir) {
+      await page.evaluate(() => document.querySelector('[data-testid="sh-app"]')?.setAttribute('data-frame', 'app'));
+    }
     if (params.has('hover')) {
       const [selector, owner] = hoverTargets[frame.state];
       const target = page.locator(selector).first();
@@ -148,6 +195,8 @@ async function capture(browser: Browser, frame: Frame) {
       return { [`${frame.family.name}.${frame.state}`]: entry };
     }
   } finally {
+    if (routeControl.release) (routeControl.release as () => void)();
+    await page.evaluate(() => document.querySelector('[data-testid="sh-app"]')?.removeAttribute('data-frame')).catch(() => {});
     await page.close();
   }
   return undefined;
