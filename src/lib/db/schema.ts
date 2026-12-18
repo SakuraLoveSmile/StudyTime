@@ -81,6 +81,9 @@ export const runs = sqliteTable('runs', {
   startedAt: text('started_at').notNull(),
   finishedAt: text('finished_at'),
   status: text('status', { enum: ['running', 'done', 'failed'] }).notNull(),
+  kind: text('kind', { enum: ['import', 'browser'] }).notNull().default('import'),
+  /** P1-06: set atomically when the one browser attempt of this failed import starts. */
+  browserAttemptedAt: text('browser_attempted_at'),
   log: text('log', { mode: 'json' }).$type<LogLine[]>().notNull().default([]),
   seconds: real('seconds'),
   costUsd: real('cost_usd'),

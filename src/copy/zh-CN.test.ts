@@ -177,7 +177,7 @@ const p0 = {
   "review.empty.import": "可以先导入新的资料。",
 };
 
-it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and P1-04 snapshots', () => {
+it('matches every copy key and literal space in the P0 and P1 snapshots', () => {
   const p1 = {
     'import.drafts.edit.title': '编辑草稿',
     'import.drafts.edit.q': '题目',
@@ -240,6 +240,12 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'source.move.source': '来源：{{title}} · 当前主题：{{deck}}',
     'source.move.failed': '移动失败，请重试',
   };
+  const p6 = {
+    'import.log.browser.action': '改用浏览器渲染',
+    'import.log.browser.running': '正在用本机浏览器渲染…',
+    'import.log.browser.done': '已用浏览器渲染',
+    'import.log.browser.failed': '浏览器渲染未能提取正文',
+  };
   const p4 = {
     'nav.mainLabel': '主导航',
     'nav.settings': '设置',
@@ -285,7 +291,7 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'settings.model.fetchError': '获取模型列表失败，请检查网关与密钥。',
     'settings.reset': '恢复默认',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4 });
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p6 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

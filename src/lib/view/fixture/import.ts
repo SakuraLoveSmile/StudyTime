@@ -31,7 +31,8 @@ export function importFixture(state: string): ImportView {
           .sort((a, b) => Number(a.verified) - Number(b.verified)) },
       };
     case 'import-error':
-      return { ...view, sourceId, phase: 'error', log: [logLine(input.errorLine)], summary: { kind: 'stopped' }, error: { reason: 'login' } };
+      return { ...view, sourceId, phase: 'error', log: [logLine(input.errorLine)], summary: { kind: 'stopped' }, error: { reason: 'login' },
+        ...(input.browserAction ? { browserAction: true } : {}) };
     default:
       return view;
   }

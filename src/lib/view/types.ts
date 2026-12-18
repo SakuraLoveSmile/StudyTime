@@ -29,7 +29,11 @@ export interface TodayView {
   decks: DeckSummary[]; recent: SourceSummary[];
 }
 
-export interface LogLine { step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number }
+export interface LogLine {
+  step: Step; status: 'ok' | 'run' | 'warn' | 'err'; detail: string; seconds?: number;
+  /** P1-06: a browser attempt after a thin/login failure still could not extract text. */
+  browserFailed?: boolean;
+}
 export interface DraftRow {
   id: string; q: string; a: string; quote: string; verified: boolean;
   one?: string; pts?: string[]; deep?: string; followup?: boolean;
@@ -48,6 +52,8 @@ export interface ImportView {
   drafts?: { total: number; rows: DraftRow[] };
   edit?: InitialDraftEdit;
   error?: { reason: FailReason };
+  /** P1-06: the current failed link import may offer one browser render attempt. */
+  browserAction?: boolean;
 }
 
 export interface LibraryView {
