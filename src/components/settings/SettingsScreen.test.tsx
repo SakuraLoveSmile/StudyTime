@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ function renderSettings(
     saveAction?: (patch: SettingsPatchInput) => Promise<SettingsActionResult>;
     resetAction?: () => Promise<ResetActionResult>;
     fetchModels?: () => Promise<ModelListResponse>;
+    requestExport?: (kind: 'backup' | 'csv', signal: AbortSignal) => Promise<Response>;
   } = {},
 ) {
   const state = {
@@ -49,7 +51,7 @@ function renderSettings(
   const fetchModels = vi.fn(async (): Promise<ModelListResponse> => ({ ok: false }));
   const utils = render(<SettingsScreen view={view}
     saveAction={options.saveAction ?? saveAction} resetAction={options.resetAction ?? resetAction}
-    fetchModels={options.fetchModels ?? fetchModels} />);
+    fetchModels={options.fetchModels ?? fetchModels} requestExport={options.requestExport} />);
   return { ...utils, saveAction, resetAction, fetchModels };
 }
 
@@ -61,6 +63,47 @@ function deferred<T>() {
 }
 
 const modelList = fixtureView('settings-models-loaded').settings!.modelOptions;
+
+const BASE_SETTINGS_STOPS = [
+  'st-theme-system', 'st-theme-light', 'st-theme-dark',
+  'st-scale-standard', 'st-scale-medium', 'st-scale-large',
+  'st-daily-minus', 'st-daily-new', 'st-daily-plus',
+  'st-interval-60', 'st-interval-120', 'st-interval-240', 'st-interval-365',
+  'st-model-id', 'st-model-fetch', 'st-model-select',
+];
+
+function tabStops(root: ParentNode = document.body): string[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('button, input, select'))
+    .filter(element => element.tabIndex >= 0
+      && !element.hasAttribute('disabled')
+      && !element.closest('[hidden]'))
+    .map(element => element.dataset.testid ?? '');
+}
+
+function exportResponse(kind: 'backup' | 'csv', bytes = new Uint8Array([80, 75, 3, 4])) {
+  const backup = kind === 'backup';
+  const digest = createHash('sha256').update(Buffer.from(bytes)).digest('hex');
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': backup ? 'application/zip' : 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${backup ? 'shixi-backup-20261217T000000Z.zip' : 'shixi-anki-20261217T000000Z.csv'}"`,
+      'X-Shixi-Bytes': String(bytes.byteLength),
+      'X-Shixi-SHA256': digest,
+    },
+  });
+}
+
+function stubExportDownload() {
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:stub');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  return () => {
+    create.mockRestore();
+    revoke.mockRestore();
+    click.mockRestore();
+  };
+}
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
@@ -500,17 +543,17 @@ describe('P1-04 settings behaviour (B-ST-02–09)', () => {
     expect(screen.getByTestId('st-interval-60')).toHaveAttribute('aria-pressed', 'true');
     expect(document.activeElement).toBe(screen.getByTestId('st-interval-60'));
 
-    // Every control is keyboard focusable in document order.
-    const focusables = Array.from(document.querySelectorAll<HTMLElement>('button, input, select'));
-    expect(focusables.every(element => element.tabIndex >= 0 && !element.hasAttribute('disabled'))).toBe(true);
+    // Every control is keyboard focusable in the fixed document order (HANDOFF §4.3).
+    const expected = [...BASE_SETTINGS_STOPS, 'ex-backup', 'ex-anki', 'st-reset'];
+    expect(tabStops()).toEqual(expected);
     const seen: string[] = [];
     (document.activeElement as HTMLElement | null)?.blur();
-    for (let index = 0; index < focusables.length; index += 1) {
+    for (let index = 0; index < expected.length; index += 1) {
       await user.tab();
       const active = document.activeElement as HTMLElement | null;
       if (active?.dataset.testid) seen.push(active.dataset.testid);
     }
-    expect(seen).toEqual(focusables.map(element => element.dataset.testid));
+    expect(seen).toEqual(expected);
   });
 
   it('R1 invalidates an in-flight save when reset completes', async () => {
@@ -725,4 +768,252 @@ describe('P1-04 settings behaviour (B-ST-02–09)', () => {
     expect(screen.getByTestId('st-daily-hint'))
       .toHaveTextContent(t('settings.dailyNew.summary', { remaining: 30, reviewDue: 3 }));
   });
+});
+
+describe('P1-07 Settings tab order integration (HANDOFF §4.2/§4.3)', () => {
+  it('normal and success keep the fixed 19 stops while retry stays in the DOM hidden', async () => {
+    const user = userEvent.setup();
+    const restore = stubExportDownload();
+    try {
+      const requestExport = vi.fn(async (kind: 'backup' | 'csv') => exportResponse(kind));
+      renderSettings(defaultView(), { requestExport });
+      const normal = [...BASE_SETTINGS_STOPS, 'ex-backup', 'ex-anki', 'st-reset'];
+      expect(tabStops()).toEqual(normal);
+      expect(screen.getByTestId('ex-retry')).toBeInTheDocument();
+      expect(screen.getByTestId('ex-retry')).toHaveAttribute('hidden');
+
+      await user.click(screen.getByTestId('ex-backup'));
+      await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.done.title')));
+      expect(requestExport).toHaveBeenCalledTimes(1);
+      expect(tabStops()).toEqual(normal);
+      expect(screen.getByTestId('ex-retry')).toHaveAttribute('hidden');
+      const seen: string[] = [];
+      (document.activeElement as HTMLElement | null)?.blur();
+      for (let index = 0; index < normal.length; index += 1) {
+        await user.tab();
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.dataset.testid) seen.push(active.dataset.testid);
+      }
+      expect(seen).toEqual(normal);
+    } finally {
+      restore();
+    }
+  });
+
+  it('failure adds visible retry between ex-anki and st-reset for 20 tab stops and reaches it by Tab', async () => {
+    const user = userEvent.setup();
+    const requestExport = vi.fn(async () => new Response('{"code":"EXPORT_FAILED"}', { status: 500 }));
+    renderSettings(defaultView(), { requestExport });
+    await user.click(screen.getByTestId('ex-backup'));
+    await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.fail.title')));
+    const failed = [...BASE_SETTINGS_STOPS, 'ex-backup', 'ex-anki', 'ex-retry', 'st-reset'];
+    expect(tabStops()).toEqual(failed);
+    expect(screen.getByTestId('ex-retry')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('ex-retry')).toBeVisible();
+    const seen: string[] = [];
+    (document.activeElement as HTMLElement | null)?.blur();
+    for (let index = 0; index < failed.length; index += 1) {
+      await user.tab();
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.dataset.testid) seen.push(active.dataset.testid);
+    }
+    expect(seen).toEqual(failed);
+    expect(seen.indexOf('ex-retry')).toBe(seen.indexOf('ex-anki') + 1);
+    expect(seen.indexOf('st-reset')).toBe(seen.indexOf('ex-retry') + 1);
+  });
+
+  it('busy state removes both disabled export actions and hidden retry leaving 17 stops', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<Response>();
+    const requestExport = vi.fn(() => pending.promise);
+    renderSettings(defaultView(), { requestExport });
+    await user.click(screen.getByTestId('ex-backup'));
+    expect(requestExport).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('ex-backup')).toBeDisabled();
+    expect(screen.getByTestId('ex-anki')).toBeDisabled();
+    expect(screen.getByTestId('ex-retry')).toBeInTheDocument();
+    expect(screen.getByTestId('ex-retry')).toHaveAttribute('hidden');
+    expect(tabStops()).toEqual([...BASE_SETTINGS_STOPS, 'st-reset']);
+    const seen: string[] = [];
+    (document.activeElement as HTMLElement | null)?.blur();
+    for (let index = 0; index < BASE_SETTINGS_STOPS.length + 1; index += 1) {
+      await user.tab();
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.dataset.testid) seen.push(active.dataset.testid);
+    }
+    expect(seen).toEqual([...BASE_SETTINGS_STOPS, 'st-reset']);
+    expect(seen).not.toContain('ex-backup');
+    expect(seen).not.toContain('ex-anki');
+    expect(seen).not.toContain('ex-retry');
+    await act(async () => {
+      pending.resolve(new Response('{"code":"EXPORT_FAILED"}', { status: 500 }));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.fail.title')));
+  });
+
+  type ExportPhase = 'entry' | 'busy' | 'done' | 'fail';
+
+  function expectedOrder(
+    phase: ExportPhase,
+    options: { limit?: 5 | 100; fetching?: boolean } = {},
+  ): string[] {
+    const base = BASE_SETTINGS_STOPS.filter((id) => {
+      if (options.limit === 5 && id === 'st-daily-minus') return false;
+      if (options.limit === 100 && id === 'st-daily-plus') return false;
+      if (options.fetching && (id === 'st-model-fetch' || id === 'st-model-select')) return false;
+      return true;
+    });
+    if (phase === 'busy') return [...base, 'st-reset'];
+    const stops = [...base, 'ex-backup', 'ex-anki'];
+    if (phase === 'fail') stops.push('ex-retry');
+    stops.push('st-reset');
+    return stops;
+  }
+
+  async function tabSequence(
+    user: ReturnType<typeof userEvent.setup>,
+    expected: string[],
+  ): Promise<string[]> {
+    const seen: string[] = [];
+    (document.activeElement as HTMLElement | null)?.blur();
+    for (let index = 0; index < expected.length; index += 1) {
+      await user.tab();
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.dataset.testid) seen.push(active.dataset.testid);
+    }
+    return seen;
+  }
+
+  it.each(['backup', 'csv'] as const)(
+    'checks the fixed tab order for %s export across entry, busy, done and failure (19/17/19/20)',
+    async (kind) => {
+      const user = userEvent.setup();
+      const restore = stubExportDownload();
+      try {
+        const pending = deferred<Response>();
+        let calls = 0;
+        const requestExport = vi.fn(async (requested: 'backup' | 'csv') => {
+          calls += 1;
+          if (calls === 1) {
+            expect(requested).toBe(kind);
+            return pending.promise;
+          }
+          return new Response('{"code":"EXPORT_FAILED"}', { status: 500 });
+        });
+        renderSettings(defaultView(), { requestExport });
+        const initial = expectedOrder('entry');
+        expect(initial).toHaveLength(19);
+        expect(tabStops()).toEqual(initial);
+        expect(await tabSequence(user, initial)).toEqual(initial);
+        const initiator = screen.getByTestId(kind === 'backup' ? 'ex-backup' : 'ex-anki');
+        const other = screen.getByTestId(kind === 'backup' ? 'ex-anki' : 'ex-backup');
+
+        await user.click(initiator);
+        expect(requestExport).toHaveBeenCalledTimes(1);
+        expect(initiator).toBeDisabled();
+        expect(other).toBeDisabled();
+        expect(screen.getByTestId('ex-retry')).toHaveAttribute('hidden');
+        const busy = expectedOrder('busy');
+        expect(busy).toHaveLength(17);
+        expect(tabStops()).toEqual(busy);
+        expect(await tabSequence(user, busy)).toEqual(busy);
+
+        await act(async () => {
+          pending.resolve(exportResponse(kind));
+          await Promise.resolve();
+        });
+        await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.done.title')));
+        expect(screen.getByTestId('ex-retry')).toHaveAttribute('hidden');
+        const done = expectedOrder('done');
+        expect(done).toHaveLength(19);
+        expect(tabStops()).toEqual(done);
+        expect(await tabSequence(user, done)).toEqual(done);
+
+        await user.click(initiator);
+        await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.fail.title')));
+        expect(screen.getByTestId('ex-retry')).toBeVisible();
+        const failed = expectedOrder('fail');
+        expect(failed).toHaveLength(20);
+        expect(tabStops()).toEqual(failed);
+        expect(await tabSequence(user, failed)).toEqual(failed);
+        expect(failed.indexOf('ex-retry')).toBe(failed.indexOf('ex-anki') + 1);
+        expect(failed.indexOf('st-reset')).toBe(failed.indexOf('ex-retry') + 1);
+      } finally {
+        restore();
+      }
+    },
+  );
+
+  it.each([
+    [5, 'backup'],
+    [5, 'csv'],
+    [100, 'backup'],
+    [100, 'csv'],
+  ] as const)(
+    'composes daily limit %i and model fetching with %s export stops (16/14/17/16)',
+    async (limit, kind) => {
+      const user = userEvent.setup();
+      const restore = stubExportDownload();
+      const fetchPending = deferred<ModelListResponse>();
+      try {
+        const pending = deferred<Response>();
+        let calls = 0;
+        const requestExport = vi.fn(async () => {
+          calls += 1;
+          if (calls === 1) return pending.promise;
+          return new Response('{"code":"EXPORT_FAILED"}', { status: 500 });
+        });
+        const fetchModels = vi.fn(() => fetchPending.promise);
+        const view: SettingsView = {
+          ...defaultView(),
+          dailyNewLimit: limit,
+          dailyNewDraft: String(limit),
+        };
+        renderSettings(view, { requestExport, fetchModels });
+        await user.click(screen.getByTestId('st-model-fetch'));
+        expect(fetchModels).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('st-model-fetch')).toBeDisabled();
+        expect(screen.getByTestId('st-model-select')).toBeDisabled();
+        expect(screen.getByTestId(`st-daily-${limit === 5 ? 'minus' : 'plus'}`)).toBeDisabled();
+        expect(screen.getByTestId(`st-daily-${limit === 5 ? 'plus' : 'minus'}`)).not.toBeDisabled();
+
+        const entry = expectedOrder('entry', { limit, fetching: true });
+        expect(entry).toHaveLength(16);
+        expect(tabStops()).toEqual(entry);
+        expect(await tabSequence(user, entry)).toEqual(entry);
+        const initiator = screen.getByTestId(kind === 'backup' ? 'ex-backup' : 'ex-anki');
+        const other = screen.getByTestId(kind === 'backup' ? 'ex-anki' : 'ex-backup');
+
+        await user.click(initiator);
+        expect(initiator).toBeDisabled();
+        expect(other).toBeDisabled();
+        const busy = expectedOrder('busy', { limit, fetching: true });
+        expect(busy).toHaveLength(14);
+        expect(tabStops()).toEqual(busy);
+        expect(await tabSequence(user, busy)).toEqual(busy);
+
+        await act(async () => {
+          pending.resolve(exportResponse(kind));
+          await Promise.resolve();
+        });
+        await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.done.title')));
+        const done = expectedOrder('done', { limit, fetching: true });
+        expect(done).toHaveLength(16);
+        expect(tabStops()).toEqual(done);
+        expect(await tabSequence(user, done)).toEqual(done);
+
+        await user.click(initiator);
+        await waitFor(() => expect(screen.getByTestId('ex-status')).toHaveTextContent(t('export.fail.title')));
+        const failed = expectedOrder('fail', { limit, fetching: true });
+        expect(failed).toHaveLength(17);
+        expect(tabStops()).toEqual(failed);
+        expect(await tabSequence(user, failed)).toEqual(failed);
+        expect(failed.indexOf('ex-retry')).toBe(failed.indexOf('ex-anki') + 1);
+        expect(failed.indexOf('st-reset')).toBe(failed.indexOf('ex-retry') + 1);
+      } finally {
+        restore();
+      }
+    },
+  );
 });

@@ -5,9 +5,9 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/start-local.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start-local.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

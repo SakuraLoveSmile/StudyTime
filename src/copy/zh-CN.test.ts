@@ -177,7 +177,7 @@ const p0 = {
   "review.empty.import": "可以先导入新的资料。",
 };
 
-it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and P1-04 snapshots', () => {
+it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03, P1-04 and P1-07 snapshots', () => {
   const p1 = {
     'import.drafts.edit.title': '编辑草稿',
     'import.drafts.edit.q': '题目',
@@ -285,10 +285,52 @@ it('matches every copy key and literal space in the P0, P1-01, P1-02, P1-03 and 
     'settings.model.fetchError': '获取模型列表失败，请检查网关与密钥。',
     'settings.reset': '恢复默认',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4 });
+  const p5 = {
+    'export.title': '导出与备份',
+    'export.backup.title': '时习数据',
+    'export.backup.desc': '导出数据库副本和 JSON，包含来源、卡片与复习记录。',
+    'export.backup.action': '导出备份',
+    'export.anki.title': 'Anki 卡片',
+    'export.anki.desc': '导出可在 Anki 中导入的 CSV。',
+    'export.anki.action': '导出 Anki CSV',
+    'export.busy.action': '导出中…',
+    'export.busy.title': '正在导出…',
+    'export.busy.detail': '正在准备{{file}}。',
+    'export.done.title': '导出完成',
+    'export.done.detail': '{{file}}已生成。请在浏览器的下载记录中查看。',
+    'export.fail.title': '导出失败',
+    'export.fail.detail': '{{file}}未生成，可重试。',
+    'export.backup.file': '数据库副本和 JSON',
+    'export.anki.file': 'Anki CSV',
+    'export.retry': '重试导出',
+    'export.privacy': '导出文件可能含私人学习内容，请妥善保存。',
+  };
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {
   expect(t('today.sub', { review: 18, new: 5, minutes: 12 })).toBe('18 张复习 + 5 张新卡 · 预计 12 分钟');
   expect(() => t('today.title')).toThrow('Missing due');
+});
+
+it('renders both export file names across busy, done and fail without implicit spaces', () => {
+  const files = ['export.backup.file', 'export.anki.file'] as const;
+  const expected = {
+    'export.backup.file': {
+      'export.busy.detail': '正在准备数据库副本和 JSON。',
+      'export.done.detail': '数据库副本和 JSON已生成。请在浏览器的下载记录中查看。',
+      'export.fail.detail': '数据库副本和 JSON未生成，可重试。',
+    },
+    'export.anki.file': {
+      'export.busy.detail': '正在准备Anki CSV。',
+      'export.done.detail': 'Anki CSV已生成。请在浏览器的下载记录中查看。',
+      'export.fail.detail': 'Anki CSV未生成，可重试。',
+    },
+  } as const;
+  for (const file of files) {
+    for (const key of ['export.busy.detail', 'export.done.detail', 'export.fail.detail'] as const) {
+      expect(t(key, { file: t(file) })).toBe(expected[file][key]);
+      expect(() => t(key)).toThrow('Missing file');
+    }
+  }
 });

@@ -25,6 +25,7 @@ import {
 } from '@/lib/settings/schema';
 import type { SettingsView } from '@/lib/view/types';
 import { DailyNewStepper } from './DailyNewStepper';
+import { ExportSection, type ExportRequester } from './ExportSection';
 import { ThemePreview } from './ThemePreview';
 import styles from './SettingsScreen.module.css';
 
@@ -37,6 +38,7 @@ export interface SettingsScreenProps {
   saveAction?: (patch: SettingsPatchInput) => Promise<SettingsActionResult>;
   resetAction?: () => Promise<ResetActionResult>;
   fetchModels?: () => Promise<ModelListResponse>;
+  requestExport?: ExportRequester;
 }
 
 type HintKind = 'idle' | 'fetching' | 'loaded' | 'fetchError';
@@ -111,6 +113,7 @@ export function SettingsScreen({
   saveAction,
   resetAction,
   fetchModels = defaultFetchModels,
+  requestExport,
 }: SettingsScreenProps) {
   const [theme, setTheme] = useState<Theme>(view.theme);
   const [fontScale, setFontScale] = useState<FontScale>(view.fontScale);
@@ -658,6 +661,8 @@ export function SettingsScreen({
         </div>
       </div>
     </section>
+
+    <ExportSection requestExport={requestExport} />
 
     <footer className={styles.footer} data-testid="st-footer">
       <button type="button" className={styles.ghost} data-testid="st-reset"
