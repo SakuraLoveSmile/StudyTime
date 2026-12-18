@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { Shell } from '@/components/shell/Shell';
+import { LessonPreviewProvider } from '@/components/shell/LessonPreviewSlot';
 import type { Screen } from '@/lib/view/types';
 
 export function screenOf(pathname: string): Screen {
@@ -16,5 +17,9 @@ export function screenOf(pathname: string): Screen {
 
 export function AppShell({ due, children }: { due: number; children: ReactNode }) {
   const pathname = usePathname();
-  return <Shell view={{ screen: screenOf(pathname), due }}>{children}</Shell>;
+  return (
+    <LessonPreviewProvider scope={pathname}>
+      <Shell view={{ screen: screenOf(pathname), due }}>{children}</Shell>
+    </LessonPreviewProvider>
+  );
 }

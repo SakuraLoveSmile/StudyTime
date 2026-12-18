@@ -3,7 +3,7 @@ import { shellFixture } from './shell';
 import { todayFixture } from './today';
 import { importFixture } from './import';
 import { libraryFixture } from './library';
-import { lessonFixture } from './lesson';
+import { isPdfFixtureState, lessonFixture, pdfLessonFixture } from './lesson';
 import { reviewFixture } from './review';
 import { draftEditImportFixture, draftEditLessonFixture } from './draftEdit';
 import { followupImportFixture, followupLessonFixture, followupLibraryFixture, followupReviewFixture } from './followup';
@@ -19,6 +19,7 @@ export function fixtureView(state: string, options: { scale?: number } = {}): Fr
     return { shell, import: draftEditImportFixture(state) };
   }
   if (state === 'lesson-edited') return { shell, ...draftEditLessonFixture() };
+  if (isPdfFixtureState(state)) return { shell, ...pdfLessonFixture(state) };
   if (state.startsWith('lesson-fu-')) return { shell, ...followupLessonFixture(state) };
   if (state === 'review-fu-generating') return { shell, review: followupReviewFixture() };
   if (state === 'import-fu-draft') return { shell, import: followupImportFixture() };
