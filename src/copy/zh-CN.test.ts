@@ -144,7 +144,7 @@ const p0 = {
   "lesson.orig.meta": "原文 · {{where}} · 引用已校验",
   "lesson.orig.meta.unverified": "原文 · {{where}} · 引用未通过校验",
   "lesson.orig.web": "在原网页中打开",
-  "lesson.orig.pdf": "在 PDF 中打开第 {{page}} 页",
+  "lesson.orig.pdf": "预览 PDF 第 {{page}} 页",
   "lesson.cheat.note": "速记视图只显示题目和一句话答案。",
   "answer.tab.one": "一句话",
   "answer.tab.pts": "要点",
@@ -177,7 +177,7 @@ const p0 = {
   "review.empty.import": "可以先导入新的资料。",
 };
 
-it('matches every copy key and literal space in the P0 and P1-01–P1-07 snapshots', () => {
+it('matches every copy key and literal space in the P0 and P1-01–P1-08 snapshots', () => {
   const p1 = {
     'import.drafts.edit.title': '编辑草稿',
     'import.drafts.edit.q': '题目',
@@ -340,7 +340,37 @@ it('matches every copy key and literal space in the P0 and P1-01–P1-07 snapsho
     'export.retry': '重试导出',
     'export.privacy': '导出文件可能含私人学习内容，请妥善保存。',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6, ...p7 });
+  const p8 = {
+    'lesson.pdf.title': 'PDF 预览',
+    'lesson.pdf.browse': '预览 PDF',
+    'lesson.pdf.sourceOpen': '查看原文',
+    'lesson.pdf.noPage': '没有可用的引用页码',
+    'lesson.pdf.statusBrowse': '第 {{page}} 页 · 没有可用的引用页码',
+    'lesson.pdf.close': '关闭 PDF 预览',
+    'lesson.pdf.returnCourse': '返回课程',
+    'lesson.pdf.nav': '页码导航',
+    'lesson.pdf.previous': '上一页',
+    'lesson.pdf.next': '下一页',
+    'lesson.pdf.pageInput': '当前页码，输入后按回车跳转',
+    'lesson.pdf.pageCount': '/ {{total}}',
+    'lesson.pdf.viewport': 'PDF 页面',
+    'lesson.pdf.paperPage': 'PDF 第 {{page}} 页',
+    'lesson.pdf.returnQuote': '回到引用',
+    'lesson.pdf.statusOpen': '打开后将定位引用',
+    'lesson.pdf.statusFound': '已定位引用 · 第 {{page}} 页',
+    'lesson.pdf.statusNoQuote': '已打开第 {{page}} 页，未能准确定位原句',
+    'lesson.pdf.statusOther': '第 {{page}} 页 · 引用位于第 {{quotePage}} 页',
+    'lesson.pdf.statusInvalid': '请输入 1–{{total}} 之间的页码，仍停在第 {{page}} 页。',
+    'lesson.pdf.statusError': '页面尚未加载',
+    'lesson.pdf.opening': '正在打开 PDF…',
+    'lesson.pdf.openHint': '打开后会跳到引用所在页。',
+    'lesson.pdf.statusPageLoading': '页面加载中',
+    'lesson.pdf.loadingPage': '正在加载第 {{page}} 页…',
+    'lesson.pdf.openError': 'PDF 暂时打不开',
+    'lesson.pdf.errorHint': '可以重试，或返回课程继续学习。',
+    'lesson.pdf.retry': '重试',
+  };
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6, ...p7, ...p8 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

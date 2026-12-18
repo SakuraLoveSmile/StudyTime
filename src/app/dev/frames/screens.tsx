@@ -1,4 +1,5 @@
 import { Shell } from '@/components/shell/Shell';
+import { LessonPreviewProvider } from '@/components/shell/LessonPreviewSlot';
 import { TodayScreen } from '@/components/today/TodayScreen';
 import { ImportScreen } from '@/components/import/ImportScreen';
 import { LibraryScreen } from '@/components/library/LibraryScreen';
@@ -19,5 +20,5 @@ export function FrameScreen({ view }: { view: FrameView }) {
     case 'review': screen = <ReviewScreen view={view.review!} />; break;
     case 'settings': screen = <SettingsScreen view={view.settings!} />; break;
   }
-  return <Shell view={shell}>{screen}</Shell>;
+  return <LessonPreviewProvider scope={'frames:' + shell.screen}><Shell view={shell}>{screen}</Shell></LessonPreviewProvider>;
 }

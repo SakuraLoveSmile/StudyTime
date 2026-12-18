@@ -15,3 +15,7 @@
   .searchLesson { gap: 16px; }
   .searchLayout { grid-template-columns: minmax(0, 1fr); }
 }
+:global([data-testid="sh-app"][data-pdf-open="true"][data-pdf-layout="side"]) .layout {
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 16px;
+}

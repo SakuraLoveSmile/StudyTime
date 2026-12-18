@@ -13,3 +13,15 @@
 .quote mark { color: inherit; background: linear-gradient(transparent 58%, var(--sx-hl) 58%); padding: 0 1px; }
 .meta { color: var(--sx-mute); font-size: var(--sx-text-sm); }
 .quote a { justify-self: start; font-size: var(--sx-text-sm); color: var(--sx-accent); text-decoration: none; }
+.link {
+  justify-self: start;
+  align-self: start;
+  min-height: 32px;
+  padding: 0;
+  text-align: start;
+  font: 500 var(--sx-text-sm)/1.45 var(--sx-font-sans);
+  color: var(--sx-accent);
+  text-decoration: none;
+}
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--sx-accent); outline-offset: 2px; }

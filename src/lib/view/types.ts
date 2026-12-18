@@ -65,12 +65,17 @@ export interface LibraryView {
 }
 
 export type Where = { kind: 'section'; n: number; title: string } | { kind: 'page'; page: number };
+export type PdfPageLocation =
+  | { kind: 'known'; page: number }
+  | { kind: 'unknown' }
+  | { kind: 'invalid' };
 export interface CardView {
   id: string; q: string; one: string; pts: string[]; deep: string; followups: string[];
   followupStates?: FollowupChipView[];
   status: 'pending' | 'adopted';
   paused: boolean;
   difficulty: 1 | 2 | 3; level: MasteryLevel; where: Where;
+  pdfPageLocation?: PdfPageLocation;
   quote: { before: string; text: string; after: string; verified: boolean };
 }
 export interface LessonView {

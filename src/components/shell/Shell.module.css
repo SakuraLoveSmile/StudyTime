@@ -12,7 +12,7 @@
   border-right: 1px solid var(--sx-line);
   font-size: var(--sx-text-base);
 }
-.logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font: 700 calc(17px * var(--font-scale))/1.2 var(--sx-font-serif); }
+.logo { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; }
 .mark {
   flex: none;
   width: 26px;
@@ -65,4 +65,22 @@
   .logo { display: none; }
   .item { flex: none; padding: 8px 12px; }
   .main { padding: 16px; }
+}
+
+/* P1-08: wide open preview splits the app root; closed keeps the intrinsic Shell. */
+.previewHost { display: contents; }
+.app[data-pdf-open="true"][data-pdf-layout="side"] {
+  height: 100vh;
+  min-height: 0;
+  grid-template-columns: 184px minmax(0, 1fr) minmax(390px, 39%);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.app[data-pdf-open="true"][data-pdf-layout="side"] > .side { min-width: 0; }
+.app[data-pdf-open="true"][data-pdf-layout="side"] > .main {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 22px 22px 28px;
 }
