@@ -5,7 +5,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { chromium, type Browser } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
 import { capturePage } from './capture-page';
 import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Frame } from './frame-matrix';
@@ -13,6 +13,7 @@ import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Fr
 const { values } = parseArgs({ options: {
   only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' },
   settings: { type: 'boolean' }, 'dump-inventory': { type: 'string' }, 'inventory-out': { type: 'string' },
+  out: { type: 'string' },
 } });
 const packageDir = values.package && resolve(values.package);
 const useSettings = values.settings === true;
@@ -25,7 +26,7 @@ const port = portBase + 100;
 const baseURL = `http://127.0.0.1:${port}`;
 const captureDir = mkdtempSync(join(tmpdir(), 'shixi-capture-'));
 const captureDb = join(captureDir, 'frames.db');
-const output = resolve('artifacts/frames');
+const output = resolve(values.out ?? 'artifacts/frames');
 const copyTo = values['copy-to'] && resolve(values['copy-to']);
 const targets = source.frames.filter(frame => frame.key.startsWith(values.only ?? ''));
 if (!targets.length) throw new Error(`No frame matches ${values.only}`);
@@ -33,7 +34,12 @@ const dumpScript = values['dump-inventory'] && resolve(values['dump-inventory'])
 const inventoryOut = values['inventory-out']
   ? resolve(values['inventory-out'])
   : dumpScript ? join(copyTo ?? output, 'inventory.json') : undefined;
-const inventoryHooks = { root: '[data-testid="sh-app"]', convention: 'testid-lower', frame: 'app' };
+const packageHooks = packageDir && existsSync(join(packageDir, 'inventory/hooks.json'))
+  ? JSON.parse(readFileSync(join(packageDir, 'inventory/hooks.json'), 'utf8')) as Record<string, unknown>
+  : null;
+const inventoryHooks = packageHooks
+  ? { frame: 'app', ...packageHooks }
+  : { root: '[data-testid="sh-app"]', convention: 'testid-lower', frame: 'app' };
 
 const managementModalStates = new Set([
   'lesson-delete-card', 'library-move-source', 'library-rename-deck', 'library-delete-source',
@@ -42,9 +48,20 @@ const managementMenuStates = new Set(['lesson-card-menu', 'library-source-menu']
 const hoverTargets: Record<string, [selector: string, owner: string]> = {
   today: ['[data-testid="sh-nav-item"][data-target="import"]', 'Shell'],
   library: ['[data-testid="lb-row"]', 'LibraryScreen'],
+  results: ['[data-testid="ps-row"]', 'LibraryScreen'],
   'lesson-read': ['[data-testid="ls-card-head"]', 'LessonScreen'],
   'review-answer': ['[data-testid="rv-rate"][data-rating="3"]', 'ReviewScreen'],
 };
+
+async function clearSearchLessonFocus(page: Page) {
+  // Search location focuses the target header in the product; frames do not draw focus (SPEC §3).
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('data-testid') === 'ls-card-head',
+    { timeout: 1000 },
+  ).catch(() => {});
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(20);
+}
 
 async function capture(browser: Browser, frame: Frame) {
   const { width, query } = frame.family;
@@ -52,6 +69,7 @@ async function capture(browser: Browser, frame: Frame) {
   const scaleParam = params.get('scale');
   const scale = scaleParam ?? '1';
   const settingsFrame = frame.state.startsWith('settings-');
+  const searchLessonFrame = frame.state === 'lesson';
   const page = await browser.newPage({
     viewport: { width, height: width === 1280 ? 800 : 844 }, deviceScaleFactor: source.manifest.dpr,
     colorScheme: frame.theme, reducedMotion: browserSettings.reducedMotion,
@@ -60,6 +78,8 @@ async function capture(browser: Browser, frame: Frame) {
     await page.clock.setFixedTime(new Date(2026, 11, 3, 9));
     const search = new URLSearchParams({ state: frame.state, w: String(width) });
     if (scaleParam !== null) search.set('scale', scaleParam);
+    const sourceParam = params.get('source');
+    if (sourceParam) search.set('source', sourceParam);
     const response = await page.goto(`${baseURL}/dev/frames?${search.toString()}`);
     if (!response?.ok()) throw new Error(`Frame route returned ${response?.status()}`);
     await page.locator('[data-placeholder="Shell"], [data-testid="sh-app"]').waitFor({ state: 'attached' });
@@ -111,8 +131,12 @@ async function capture(browser: Browser, frame: Frame) {
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.waitForTimeout(30);
       }
+      if (searchLessonFrame) await clearSearchLessonFocus(page);
       await page.screenshot({ path });
-    } else await capturePage(page, path);
+    } else {
+      if (searchLessonFrame) await clearSearchLessonFocus(page);
+      await capturePage(page, path);
+    }
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
     if (dumpScript) {
       await page.addScriptTag({ path: dumpScript });
@@ -121,7 +145,7 @@ async function capture(browser: Browser, frame: Frame) {
         if (!dump) throw new Error('dumpInventory missing');
         return dump(hooks);
       }, inventoryHooks);
-      return { [`${frame.family.name}.${frame.state}.${frame.theme}`]: entry };
+      return { [`${frame.family.name}.${frame.state}`]: entry };
     }
   } finally {
     await page.close();

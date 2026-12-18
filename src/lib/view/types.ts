@@ -1,4 +1,5 @@
 import type { FollowupChipView } from '@/lib/followup/types';
+import type { SearchHit, SearchAnswerTab } from '@/lib/search/types';
 import type { FontScale, MaxIntervalDays, Theme } from '@/lib/settings/schema';
 
 export type ISODate = string;            // 本地日期 YYYY-MM-DD
@@ -93,12 +94,30 @@ export type ManageFrame =
   | { kind: 'delete-source'; sourceId: string }
   | { kind: 'move-source'; sourceId: string };
 
+export interface SearchFrameView {
+  draft: string;
+  query: string | null;
+  hits: SearchHit[];
+  resultState: 'results' | 'empty' | 'error';
+  filterSourceId: string | null;
+  pending: boolean;
+}
+
+export interface LessonSearchLocationView {
+  cardId: string;
+  token: string;
+  query: string;
+  answerTab: SearchAnswerTab;
+}
+
 export interface FrameView {
   shell: ShellView;
   today?: TodayView; import?: ImportView; library?: LibraryView; lesson?: LessonView; review?: ReviewView;
   settings?: SettingsView;
   lessonOpen?: LessonOpen;   // 只给截帧路由用：还原 lesson-open / lesson-deep / lesson-source 的展开态
   manage?: ManageFrame;      // 只给截帧路由用：还原管理菜单/对话框
+  searchFrame?: SearchFrameView;          // 只给截帧路由用：还原 P1-05 搜索状态
+  searchLocation?: LessonSearchLocationView; // 只给截帧路由用：还原搜索定位课程页
 }
 
 export interface SettingsToday {
