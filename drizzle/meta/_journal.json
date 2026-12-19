@@ -50,6 +50,13 @@
       "when": 1797405833342,
       "tag": "0006_easy_rogue",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797671582387,
+      "tag": "0007_review_sessions",
+      "breakpoints": true
     }
   ]
 }

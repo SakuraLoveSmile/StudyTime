@@ -1,50 +1,54 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import type { Rating } from '@/lib/derive/review';
-import { getDb } from '@/lib/db/client';
-import { getSettings } from '@/lib/db/repo';
-import { cards, reviews } from '@/lib/db/schema';
-import { applyRating } from '@/lib/srs/scheduler';
-import { dueCounts } from '@/lib/srs/stats';
+import { cookies, headers } from 'next/headers';
+import { REVIEW_BROWSER_COOKIE, reviewBrowserDigest } from '@/lib/srs/review-browser';
+import { openReviewSession, previewReviewSession, rateReviewStep } from '@/lib/srs/review-resume';
+import type { ReviewStep } from '@/lib/srs/review-session-types';
 
-/** SPEC B-19: persist one rating; the typed answer is never part of this call. */
-export async function rate(cardId: string, rating: number): Promise<{ dueTomorrow: number }> {
-  if (rating !== 1 && rating !== 2 && rating !== 3 && rating !== 4) {
-    throw new Error('invalid rating');
-  }
-  const db = getDb();
+async function currentBrowserDigest() {
+  return reviewBrowserDigest((await cookies()).get(REVIEW_BROWSER_COOKIE)?.value);
+}
+
+/** Navigation caches may restore old React state instead of running the page loader. */
+export async function reconcileReviewSession() {
+  const browserDigest = await currentBrowserDigest();
+  return browserDigest ? openReviewSession(browserDigest) : previewReviewSession();
+}
+
+/**
+ * Content GETs never mint identities. With IndexedDB, simultaneous first tabs
+ * send the same atomically persisted token. All bootstraps share a same-origin
+ * Web Lock when available; the null fallback requires it. The cookie is
+ * available before any score is accepted.
+ */
+export async function bootstrapReviewSession(browserToken: string | null) {
+  const cookieStore = await cookies();
+  const existing = reviewBrowserDigest(cookieStore.get(REVIEW_BROWSER_COOKIE)?.value);
+  if (existing) return openReviewSession(existing);
+
+  const token = browserToken === null ? randomUUID() : browserToken;
+  const digest = reviewBrowserDigest(token);
+  if (!digest) throw new Error('invalid review browser token');
   const now = new Date();
-  const { dailyNewLimit, maxIntervalDays } = getSettings(db);
-  let dueTomorrow = 0;
-
-  db.transaction((tx) => {
-    const card = tx.select().from(cards).where(eq(cards.id, cardId)).get();
-    if (!card) throw new Error('card not found');
-    if (card.status !== 'adopted') throw new Error('card is not adopted');
-
-    const result = applyRating(card, rating as Rating, now, { maxIntervalDays });
-    tx.update(cards).set(result.card).where(eq(cards.id, cardId)).run();
-    tx.insert(reviews).values({
-      id: randomUUID(),
-      cardId,
-      rating,
-      reviewedAt: now.toISOString(),
-      state: result.log.state,
-      due: result.log.due,
-      stability: result.log.stability,
-      difficulty: result.log.difficulty,
-      elapsedDays: null,
-      lastElapsedDays: null,
-      scheduledDays: result.log.scheduledDays,
-      review: result.log.review,
-    }).run();
-
-    const allCards = tx.select().from(cards).all();
-    const allReviews = tx.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
-    dueTomorrow = dueCounts(allCards, allReviews, now, dailyNewLimit).dueTomorrow;
+  // Orient expiration to the same local midnight as the schedule, so the
+  // cookie cannot expire in the middle of a round at its age boundary.
+  const expires = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 8);
+  const scheme = (await headers()).get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const session = openReviewSession(digest, now);
+  cookieStore.set(REVIEW_BROWSER_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: scheme === 'https',
+    path: '/review',
+    expires,
   });
+  return session;
+}
 
-  return { dueTomorrow };
+/** The answer textarea stays client-only; submission is a step and a rating. */
+export async function rateReviewSession(step: ReviewStep, rating: number) {
+  const browserDigest = await currentBrowserDigest();
+  if (!browserDigest) throw new Error('missing review browser');
+  return rateReviewStep(browserDigest, step, rating);
 }

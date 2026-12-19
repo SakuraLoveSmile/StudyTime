@@ -71,8 +71,8 @@ interface TableFingerprint {
   fks: string[];
 }
 
-// Fixed release contract: P1-04 schema plus accepted P1-05 search and P1-06 browser metadata.
-// Only the explicitly pinned search SQL objects below are added; unknown objects still fail closed.
+// Fixed release contract: includes the additive browser-scoped review session
+// table in the SQLite replica, not in public JSON or CSV. Unknown schema still fails closed.
 // Never learned from the database being exported.
 const EXPECTED_TABLES: Record<string, TableFingerprint> = {
   cards: {
@@ -143,6 +143,18 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
       ['summary', 'TEXT', 1, null, 0, 0],
     ],
     fks: ['sources|source_id|id|NO ACTION|CASCADE|NONE'],
+  },
+  review_sessions: {
+    columns: [
+      ['browser_digest', 'TEXT', 1, null, 1, 0],
+      ['session_id', 'TEXT', 1, null, 0, 0],
+      ['day', 'TEXT', 1, null, 0, 0],
+      ['queue', 'TEXT', 1, null, 0, 0],
+      ['cursor', 'INTEGER', 1, null, 0, 0],
+      ['revision', 'INTEGER', 1, null, 0, 0],
+      ['first_ratings', 'TEXT', 1, null, 0, 0],
+    ],
+    fks: [],
   },
   reviews: {
     columns: [
@@ -239,7 +251,8 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
   },
 };
 
-const EXPECTED_SEARCH_SQL = new Map<string, string>([
+const EXPECTED_PINNED_SQL = new Map<string, string>([
+  ['table|review_sessions|review_sessions|named', '9c6095648ad1a3768849ea0f548d3691044e7abd8052fe1ed95e6606bb80c3c0'],
   ["table|card_search_fts|card_search_fts|named", '83a840cc6d43c0ddb54c9e0a96d1d5ce09a7a6896d57c79e67558fbb92f97991'],
   ["table|card_search_fts_config|card_search_fts_config|named", '6c432ae7d01c0dba26d2e8122d7b6171644757aa5f18d3983c16520624eac335'],
   ["table|card_search_fts_content|card_search_fts_content|named", 'd00a50929e9693300ecdf6532c39c6bc23486e60528153c6694ee2a5532d01a2'],
@@ -257,7 +270,7 @@ const EXPECTED_SEARCH_SQL = new Map<string, string>([
 ]);
 
 const EXPECTED_OBJECTS = new Set<string>([
-  ...EXPECTED_SEARCH_SQL.keys(),
+  ...EXPECTED_PINNED_SQL.keys(),
   'index|cards_followup_key_idx|cards|named',
   'index|cards_source_status_idx|cards|named',
   'index|cards_status_due_idx|cards|named',
@@ -271,6 +284,7 @@ const EXPECTED_OBJECTS = new Set<string>([
   'index|sqlite_autoindex_decks_1|decks|auto',
   'index|sqlite_autoindex_lesson_sections_1|lesson_sections|auto',
   'index|sqlite_autoindex_lessons_1|lessons|auto',
+  'index|sqlite_autoindex_review_sessions_1|review_sessions|auto',
   'index|sqlite_autoindex_reviews_1|reviews|auto',
   'index|sqlite_autoindex_runs_1|runs|auto',
   'index|sqlite_autoindex_source_sections_1|source_sections|auto',
@@ -297,6 +311,7 @@ const EXPECTED_MIGRATIONS: [string, number][] = [
   ['b01198098cab84282095f8d5301ce16cca075d28053c9a3990f6d4cd7608e13e', 1797313690320],
   ['e9b78a8f0dda65e4048429817db9988bdf43fe3bdc73402e5d4e2cd7723fcebd', 1797388144021],
   ['56de804921ab201b584a41ac17813b0b1a4a0f334298a3a92f4e8d8b6c723d3c', 1797405833342],
+  ['ea268b5d9a7be671d2b9a92070c01d4c6c9322641c4516835f65d195ee57239a', 1797671582387],
 ];
 
 interface SchemaObjectRow {
@@ -339,9 +354,9 @@ function validateSchema(db: Database.Database): void {
     const key = `${object.type}|${object.name}|${object.tbl_name}|${kind}`;
     if (!EXPECTED_OBJECTS.has(key) || seen.has(key)) throw new ExportSnapshotError('schema');
     seen.add(key);
-    const searchSqlHash = EXPECTED_SEARCH_SQL.get(key);
-    if (searchSqlHash !== undefined) {
-      if (object.sql === null || createHash('sha256').update(object.sql).digest('hex') !== searchSqlHash) {
+    const sqlHash = EXPECTED_PINNED_SQL.get(key);
+    if (sqlHash !== undefined) {
+      if (object.sql === null || createHash('sha256').update(object.sql).digest('hex') !== sqlHash) {
         throw new ExportSnapshotError('schema');
       }
       continue;

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reviewBrowserDigest } from '../srs/review-browser';
+import { openReviewSession, rateReviewStep } from '../srs/review-resume';
 import { closeDatabase, openDatabase, type Db } from './client';
 import {
   ExportSnapshotError,
@@ -435,6 +437,38 @@ describe('P1-07 adapter IF-03: schema fingerprint fails closed (B-10/ARCHITECTUR
       restored.close();
     }
     expect(tempEntries()).toEqual([]);
+  });
+
+  it('preserves the additive round in the SQLite copy without exporting the browser token or new JSON fields', async () => {
+    process.env.SHIXI_DB = join(root, 'with-review-session.db');
+    writer = createFixtureDb(process.env.SHIXI_DB);
+    const now = new Date(2026, 11, 19, 14, 20);
+    const browserToken = 'c9cb5466-8489-43b0-a88d-dcffce9fddcf';
+    const browserDigest = reviewBrowserDigest(browserToken)!;
+    const initial = openReviewSession(browserDigest, now, writer);
+    if (initial.phase !== 'active') throw new Error('missing fixture queue');
+    const expected = rateReviewStep(browserDigest, initial.step, 3, now, writer);
+    expect(expected).toMatchObject({ phase: 'active', index: 2, total: 2 });
+
+    const data = await readExportData('backup', signal()) as BackupExportData;
+    expect(Object.keys(data).sort()).toEqual(['cards', 'kind', 'reviews', 'snapshot', 'sources']);
+    expect(Buffer.from(data.snapshot).includes(browserToken)).toBe(false);
+    const restoredPath = join(root, 'review-session-restored.sqlite');
+    writeFileSync(restoredPath, data.snapshot);
+    const restored = openDatabase(restoredPath);
+    try {
+      expect(openReviewSession(browserDigest, now, restored)).toEqual(expected);
+      expect(restored.$client.pragma('integrity_check', { simple: true })).toBe('ok');
+      expect(restored.$client.pragma('foreign_key_check')).toEqual([]);
+    } finally {
+      closeDatabase(restored);
+    }
+  });
+
+  it('fails closed when an unapproved column is added to the review session table', async () => {
+    rejectWithFreshDb('altered-session', (raw) => raw.exec('ALTER TABLE review_sessions ADD COLUMN raw_token text'));
+    await expect(readExportData('backup', signal())).rejects.toMatchObject({ reason: 'schema' });
+    await expect(readExportData('csv', signal())).rejects.toMatchObject({ reason: 'schema' });
   });
 
   it('still rejects a replaced known search trigger SQL before any backup', async () => {

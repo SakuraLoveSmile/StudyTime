@@ -1,8 +1,13 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { seedDemo } from '../../../scripts/seed';
+import * as schema from './schema';
 import { closeDatabase, openDatabase, type Db } from './client';
 
 let dir = '';
@@ -35,6 +40,7 @@ it('schema migrates an empty database into every table', () => {
     'lesson_sections',
     'cards',
     'reviews',
+    'review_sessions',
     'settings',
   ]) {
     expect(tables).toContain(table);
@@ -76,4 +82,38 @@ it('schema turns foreign keys on and enforces them', () => {
       )
       .run('card-1', 'missing-source', 'q', 'one', '[]', 'deep', '[]', 'qa', 'quote', 'section', 'pending', new Date().toISOString()),
   ).toThrow(/FOREIGN KEY/);
+});
+it('applies the additive session migration to an old library without changing its cards or reviews', () => {
+  const path = join(dir, 'before-upgrade.sqlite');
+  const oldMigrations = join(dir, 'old-migrations');
+  mkdirSync(join(oldMigrations, 'meta'), { recursive: true });
+  const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')) as { entries: { tag: string }[] };
+  expect(journal.entries.at(-1)?.tag).toBe('0007_review_sessions');
+  journal.entries.pop();
+  for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(oldMigrations, `${tag}.sql`));
+  writeFileSync(join(oldMigrations, 'meta/_journal.json'), JSON.stringify(journal));
+
+  const sqlite = new Database(path);
+  const old = drizzle(sqlite, { schema });
+  migrate(old, { migrationsFolder: oldMigrations });
+  seedDemo(old, new Date(2026, 11, 19, 14, 20));
+  const before = {
+    cards: sqlite.prepare('SELECT * FROM cards ORDER BY id').all(),
+    reviews: sqlite.prepare('SELECT * FROM reviews ORDER BY id').all(),
+  };
+  expect(before.cards.length).toBeGreaterThan(0);
+  expect(before.reviews.length).toBeGreaterThan(0);
+  expect(sqlite.prepare("SELECT name FROM sqlite_schema WHERE name = 'review_sessions'").get()).toBeUndefined();
+  sqlite.close();
+
+  const upgraded = openDatabase(path);
+  try {
+    expect(upgraded.$client.prepare('SELECT * FROM cards ORDER BY id').all()).toEqual(before.cards);
+    expect(upgraded.$client.prepare('SELECT * FROM reviews ORDER BY id').all()).toEqual(before.reviews);
+    expect(upgraded.select().from(schema.reviewSessions).all()).toEqual([]);
+    expect(upgraded.$client.pragma('integrity_check', { simple: true })).toBe('ok');
+    expect(upgraded.$client.pragma('foreign_key_check')).toEqual([]);
+  } finally {
+    closeDatabase(upgraded);
+  }
 });

@@ -170,6 +170,17 @@ export const settings = sqliteTable('settings', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** At most one active review queue per browser; keys are digests of opaque cookies. */
+export const reviewSessions = sqliteTable('review_sessions', {
+  browserDigest: text('browser_digest').primaryKey(),
+  sessionId: text('session_id').notNull(),
+  day: text('day').notNull(),
+  queue: text('queue', { mode: 'json' }).$type<string[]>().notNull(),
+  cursor: integer('cursor').notNull(),
+  revision: integer('revision').notNull(),
+  firstRatings: text('first_ratings', { mode: 'json' }).$type<[string, number][]>().notNull(),
+});
+
 export const reviews = sqliteTable(
   'reviews',
   {
