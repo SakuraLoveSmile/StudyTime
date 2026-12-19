@@ -24,7 +24,8 @@ RUN npm run build \
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app
 ARG VCS_REF=unknown
-LABEL org.opencontainers.image.title="Shixi" \
+LABEL org.opencontainers.image.source="https://github.com/SakuraLoveSmile/StudyTime" \
+      org.opencontainers.image.title="Shixi" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.description="Single-user loopback-only Shixi; Linux host networking and SSH tunnel"
 ENV NODE_ENV=production \

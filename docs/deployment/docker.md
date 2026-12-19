@@ -4,11 +4,11 @@
 
 这份定义用于 **Linux Docker Engine + Docker Compose v2.24 或更新版**，从当前主线源码构建，不依赖 Mac 上的 `node_modules`、`.next`、数据库或 PDF。建议先在专用测试服务器上验证，然后再迁入真实数据。Node 使用 24；Playwright 和其他 npm 依赖由 `package-lock.json` 锁定，安装与其匹配的 Linux Chromium headless shell。
 
-2026-12-18：已完成部署文件静态契约测试、YAML 解析和脚本语法检查，并从净源码构建输入在隔离目录通过宿主机生产构建；生成的无 TypeScript 运行配置已实际启动，设置页、空库备份和拒绝外来 Origin 均通过。此补充验证运行于 Mac Node 22，并非 Linux Node 24 容器验证。本机 Docker CLI 是指向已不存在 Docker.app 的旧链接，未能执行镜像构建或 Linux 容器冒烟。**定义可供构建，不代表镜像已构建或服务器已验证。** 下面的 Linux 冒烟必须通过才可迁入数据。本次没有安装 Docker、推送镜像、连接服务器或改动现有数据库。
+2026-12-18：GitHub Linux x86-64 构建和两次断网空卷容器替换测试通过，包含 SQLite/PDF 持久化、Chromium、回环访问及备份 ZIP。验证记录：https://github.com/SakuraLoveSmile/StudyTime/actions/runs/50266145536 。2026-12-19 补充经用户授权的 GHCR 发布：只从测试分支显式触发，发布作业在独立 Linux runner 上重新构建、完成同一组测试后再上传，且验证按 digest 拉取。没有连接服务器或迁移真实数据库。
 
 本版维持应用原来的单用户/回环边界：容器使用 `network_mode: host`，应用仍只监听 `127.0.0.1:3000`，没有 `ports:`，不能从公网直接访问。管理者通过 SSH 隧道访问。导出接口的 Host/Origin/真实回环连接检查保留不变；**不要改为 `0.0.0.0`、把域名反代请求伪装成本机，或为了部署关闭检查**。
 
-这些 Docker 包装文件目前是本地未提交改动；`git checkout ebad9f7` 只有应用源码，不会自动带上它们。移交时需包含当前的 `Dockerfile`、`.dockerignore`、`compose.yaml`、`deploy/docker/{runtime.env.example,healthcheck.mjs,smoke.mjs}` 和本文；仓库另有 `.gitignore` 的运行密钥文件忽略规则与 `scripts/docker-deployment.test.ts`。不要提交现有未提交的 G6 文档来凑部署包。
+公开的部署代码位于 `ci/docker-build` 测试分支，而非远端 main。直接检出旧 main 不会得到完整 P1-05～08 和 Docker 配方。此分支只含净代码快照与部署文件，没有开发机验收记录、真实数据或本机私有路径；本地主线的 G6 改动不在分支内。
 
 Docker Desktop 的 host networking 需要较新版本和手工启用，且有平台差异；本文件不以它作为受支持的生产目标，也不会自动修改 Desktop 设置。镜像可在有适配能力的 Docker Desktop 上构建，但运行验收以 Linux 为准。Mac ARM 构建的镜像不能直接当作 x86 服务器镜像：优先在目标 Linux 上构建，跨架构时显式指定 `--platform` 并重新测试。
 
@@ -84,7 +84,7 @@ ssh -N -L 3000:127.0.0.1:3000 用户@服务器
 - 日常 `docker compose down` 不删除命名卷；**不要运行 `docker compose down -v`，它会删除数据卷**。停止服务不会自动备份，更新镜像也不是备份。
 - 升级前先做完整离线数据备份：停止应用后复制整个卷的内容到受保护位置（包括 DB、WAL/SHM 若有、files）。然后在全新测试卷恢复，检查来源/卡片/复习记录关联及 PDF。真实数据迁移/恢复需要另行确认，不在这次构建定义里执行。
 - 应用首次打开数据库会自动执行迁移；旧镜像回退不保证能读已迁移数据。保留旧镜像标签和升级前完整数据备份，用隔离卷验证后才可回退，不要让两版同时写同一个 SQLite 文件。
-- 当前 Compose 使用本地 `shixi:local`，未推送仓库。以后需要可分发镜像时，先通过目标架构验收、固定版本标签/摘要，再决定 registry、凭据和推送范围。
+- 源码构建使用 `compose.yaml` 和本地 `shixi:local`；从 GHCR 拉取使用独立的 `compose.ghcr.yaml`，要求显式设置镜像 digest，不会意外重新构建。只支持已验证的 Linux x86-64。
 
 ## 5. 安全限制
 
@@ -92,12 +92,30 @@ ssh -N -L 3000:127.0.0.1:3000 用户@服务器
 
 如以后要给多人使用、公开域名或抓取不可信网页，应先作为独立变更设计认证/租户隔离、SSRF 与重定向策略、出站网络隔离和浏览器 sandbox；本版不通过放宽现有回环边界解决这些问题。
 
-## 6. GitHub 云端验证
+## 6. GitHub 云端验证与 GHCR 发布
 
-`.github/workflows/docker-build.yml` 可以在 GitHub 的 Linux runner 上从提交源码构建镜像，执行两次断网容器冒烟，再经 Linux Compose 的回环入口验证设置、备份和 ZIP 完整性。只用空库、合成 PDF 与临时卷，不需要仓库 secrets，不连接服务器，也不上传镜像或备份。工作流启动后可在仓库的 **Actions → Docker build and smoke** 查看日志。
+普通 `ci/docker-build` 推送和手动运行只构建及测试。发布需要该分支 push 的尖端提交说明显式带 `[publish-ghcr-20261219]`；这是本次用户授权的发布标记，不要在后续普通提交复用。手动 dispatch 不发布。没有 pull_request_target。默认测试 job 只有 contents:read；独立发布 job 在前者通过后才运行，只有 contents:read/packages:write，GITHUB_TOKEN 仅注入 registry 登录步骤，运行结束移除临时 Docker 登录配置。未使用个人 PAT 或生产密钥。
 
-在经确认的 `ci/docker-build` 分支推送会自动触发；无需先更新远端 `main`。工作流进入默认分支后，也可在 Actions 页面手动运行。将尚未发布的源码、集成提交和构建配置推到公开仓库前，先核对范围。工作流本身没有 Registry 登录、上传、推送或部署权限。
+发布 job 再次构建和复验全部冒烟，推送其刚刚验证的镜像到 `ghcr.io/sakuralovesmile/studytime:sha-<完整提交SHA>`。若源码标签已经存在，拒绝覆盖。没有 latest 或自动晋级主线；正常更新由用户决定。发布后会检查 registry manifest，移除本地镜像标签，再按 registry digest 实际拉取，并核对源码标签。Actions summary 给出精确 digest 和 pull 命令。已验证的平台仅 linux/amd64，不承诺 ARM64。
 
-当前 CI 产物只留在临时 runner，不会生成服务器可拉取的镜像。验证通过后，服务器可以继续按前文从已确认源码构建；若要直接 `docker pull`，需另行决定是否把镜像发布到 GHCR、公开范围、版本标签以及 CPU 架构。本工作流只验证 Linux x86-64；如果服务器是 ARM，还需单独构建和验收 ARM64 镜像。
+GHCR 首次发布默认私有，即使源码仓库公开也不会自动公开镜像。本流程不改变包可见性或仓库权限。如果服务器拉取需要认证，使用具有 read:packages 的账号凭据，在该服务器通过 Docker 的 password-stdin 或凭据助手操作；不要把 PAT 放进 Compose、代码、镜像或聊天。匿名可拉取必须在另行确认公开包可见性后独立验证。
 
-官方参考：[Docker host networking](https://docs.docker.com/engine/network/drivers/host/)、[Playwright Docker](https://playwright.dev/docs/docker)、[Playwright browsers](https://playwright.dev/docs/browsers)、[Docker volumes](https://docs.docker.com/engine/storage/volumes/)。
+## 7. 从发布镜像启动（不在服务器构建）
+
+先取得该发布提交里的 `compose.ghcr.yaml` 与 `deploy/docker/runtime.env.example`，目录结构保持不变。创建和编辑私有运行配置后，用 Actions summary 给出的完整 digest：
+
+```sh
+cp deploy/docker/runtime.env.example deploy/docker/runtime.env
+chmod 600 deploy/docker/runtime.env
+# 在服务器本地编辑 runtime.env，不把 API 密钥提交或发到聊天
+export SHIXI_IMAGE=ghcr.io/sakuralovesmile/studytime@sha256:实际已发布摘要
+# 私有包须先在服务器完成受保护的 docker login ghcr.io
+docker compose -f compose.ghcr.yaml config --quiet
+docker compose -f compose.ghcr.yaml pull
+docker compose -f compose.ghcr.yaml up -d --no-build --wait
+docker compose -f compose.ghcr.yaml ps
+```
+
+不要直接执行含「实际已发布摘要」占位符的命令。运行定义、回环访问、SSH 同端口隧道、数据命名卷、非 root/只读根目录以及上面的备份/恢复限制全部不变。仍不开放公网端口、不绕过导出安全检查，也不替代 G6。服务停止使用同一个 `-f compose.ghcr.yaml`，不要加 `-v`。
+
+官方参考：[Docker host networking](https://docs.docker.com/engine/network/drivers/host/)、[Playwright Docker](https://playwright.dev/docs/docker)、[Docker volumes](https://docs.docker.com/engine/storage/volumes/)、[GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。

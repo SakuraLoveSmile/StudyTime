@@ -73,12 +73,12 @@ describe('private Linux Docker deployment contract', () => {
     expect(wrongRoot.stderr).toContain('run only in the image at /app');
   });
 
-  it('cloud-builds only on the nominated branch or on demand, without publishing', () => {
+  it('cloud-builds on the nominated branch and separately gates owner-approved GHCR publication', () => {
     const path = '.github/workflows/docker-build.yml';
     const workflow = yaml.load(read(path)) as {
       on: { push: { branches: string[] }; workflow_dispatch: unknown };
       permissions: Record<string, string>;
-      jobs: Record<string, { 'runs-on': string; steps: { uses?: string; with?: unknown; run?: string }[] }>;
+      jobs: Record<string, { needs?: string; if?: string; permissions?: Record<string, string>; 'runs-on': string; steps: { uses?: string; with?: unknown; run?: string }[] }>;
     };
     expect(workflow.on.push.branches).toEqual(['ci/docker-build']);
     expect(Object.keys(workflow.on).sort()).toEqual(['push', 'workflow_dispatch']);
@@ -95,8 +95,37 @@ describe('private Linux Docker deployment contract', () => {
     expect(commands).toContain('for phase in seed verify');
     expect(commands).toContain('docker compose up -d --no-build --wait');
     expect(commands).not.toMatch(/docker (?:push|login)|secrets\./);
+    const publication = workflow.jobs['publish-ghcr'];
+    expect(publication.needs).toBe('build-and-smoke');
+    expect(publication.if).toContain("github.event_name == 'push'");
+    expect(publication.if).toContain("github.ref == 'refs/heads/ci/docker-build'");
+    expect(publication.if).toContain('[publish-ghcr-20261219]');
+    expect(publication.permissions).toEqual({ contents: 'read', packages: 'write' });
+    const pubCommands = publication.steps.map((step) => step.run || '').join('\n');
+    expect(pubCommands).toContain('docker push "$ref"');
+    expect(pubCommands).toContain('docker pull "$GHCR_IMAGE@$digest"');
+    expect(pubCommands).toContain('Refusing to overwrite an existing source tag');
+    expect(pubCommands.indexOf('for phase in seed verify')).toBeLessThan(pubCommands.indexOf('docker push'));
+    expect(pubCommands).not.toMatch(/:latest|--method PATCH|pull_request_target|curl .*TOKEN/);
+    for (const shell of publication.steps.map((step) => step.run).filter((run): run is string => !!run)) {
+      expect(spawnSync('bash', ['-n'], { input: shell, encoding: 'utf8' }).status).toBe(0);
+    }
     for (const shell of job.steps.map((step) => step.run).filter((run): run is string => !!run)) {
       expect(spawnSync('bash', ['-n'], { input: shell, encoding: 'utf8' }).status).toBe(0);
     }
+  });
+});
+
+describe('digest-pinned GHCR deployment', () => {
+  it('does not build or publish ports and retains private runtime configuration', () => {
+    const doc = yaml.load(read('compose.ghcr.yaml')) as { services: { shixi: Record<string, unknown> } };
+    const service = doc.services.shixi;
+    expect(service.image).toContain('SHIXI_IMAGE:?');
+    expect(service.pull_policy).toBe('always');
+    expect(service).not.toHaveProperty('build');
+    expect(service).not.toHaveProperty('ports');
+    expect(service.network_mode).toBe('host');
+    expect(service.read_only).toBe(true);
+    expect(service.volumes).toEqual(['shixi-data:/app/data']);
   });
 });
