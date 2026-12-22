@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
-import { capturePage } from './capture-page';
+import { capturePage, dumpInventory, readHooks, saveInventory, type Inventory } from './capture-page';
 import { frames, framesFrom, manifest, type Frame } from './frame-matrix';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' } } });
@@ -15,6 +15,9 @@ const source = packageDir ? framesFrom(packageDir) : { manifest, frames };
 const inventory: Record<string, { height: number }> = packageDir && existsSync(join(packageDir, 'inventory/inventory.json'))
   ? JSON.parse(readFileSync(join(packageDir, 'inventory/inventory.json'), 'utf8'))
   : {};
+// The element inventory takes one dump per <family>.<state>: geometry does not depend on the theme.
+const hooks = readHooks(packageDir);
+const dumped: Inventory = {};
 const port = portBase + 100;
 const baseURL = `http://127.0.0.1:${port}`;
 const output = resolve('artifacts/frames');
@@ -68,10 +71,20 @@ async function capture(browser: Browser, frame: Frame) {
       await page.waitForTimeout(50);
       await page.screenshot({ path });
     } else await capturePage(page, path);
+    dumped[frame.key] ??= await dumpInventory(page, hooks);
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
   } finally {
     await page.close();
   }
+}
+
+// Saved after a failed run too, like the PNGs already written. --copy-to gets the same entries.
+async function saveInventories() {
+  if (!Object.keys(dumped).length) return;
+  const order = [...new Set(source.frames.map(frame => frame.key))];
+  const files = [...new Set([output, copyTo || output])].map(dir => join(dir, 'inventory.json'));
+  for (const file of files) await saveInventory(file, dumped, order);
+  console.log(`Saved the element inventory of ${Object.keys(dumped).length} states to ${files.join(', ')}`);
 }
 
 async function ready() {
@@ -130,6 +143,7 @@ try {
     for (const frame of targets) await capture(browser, frame);
   } finally {
     await browser.close();
+    await saveInventories();
   }
   console.log(`Captured ${targets.length} frames in ${((performance.now() - start) / 1000).toFixed(1)}s`);
 } finally {
