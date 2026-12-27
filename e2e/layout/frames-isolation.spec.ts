@@ -1,18 +1,19 @@
-import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { layoutDbPath } from '../../playwright.config';
 import { closeDatabase, openDatabase } from '../../src/lib/db/client';
-import { updateSettings } from '../../src/lib/db/repo';
+import { getSettings, replaceSettings, updateSettings } from '../../src/lib/db/repo';
+import type { SettingsValues } from '../../src/lib/settings/schema';
 
 function htmlTag(html: string): string {
   return /<html[^>]*>/.exec(html)?.[0] ?? '';
 }
 
 test('R2 dev frames SSR ignores SQLite settings while product routes still render them', async ({ page }) => {
-  for (const suffix of ['', '-wal', '-shm']) rmSync(`${layoutDbPath}${suffix}`, { force: true });
+  let previous: SettingsValues;
   const db = openDatabase(layoutDbPath);
   try {
-    updateSettings({ theme: 'dark', fontScale: 1.25 }, db);
+    previous = getSettings(db);
+    expect(updateSettings({ theme: 'dark', fontScale: 1.25 }, db).ok).toBe(true);
   } finally {
     closeDatabase(db);
   }
@@ -37,6 +38,13 @@ test('R2 dev frames SSR ignores SQLite settings while product routes still rende
     expect(productTag).toContain('data-theme="dark"');
     expect(productTag).toContain('--font-scale:1.25');
   } finally {
-    for (const suffix of ['', '-wal', '-shm']) rmSync(`${layoutDbPath}${suffix}`, { force: true });
+    // Change the settings in place: replacing the file would leave the dev server's
+    // open connection pointing at the old inode. Restore what was there for the next test.
+    const db = openDatabase(layoutDbPath);
+    try {
+      replaceSettings(previous!, db);
+    } finally {
+      closeDatabase(db);
+    }
   }
 });
