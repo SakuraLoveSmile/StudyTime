@@ -1,6 +1,6 @@
 # FX-20261227 复习结束页不显示「今日」角标
 
-- 当前状态：待合入（独立评审通过，执行方自核收口）
+- 当前状态：待体验（独立评审通过，已合入 main）
 - 质量通道：最小修复。七条严格条件未命中：不改 DB/接口/依赖/模型；只是一处界面状态。倾向项命中「跨多个组件」，取最小修复的理由：状态只在 AppShell 与 ReviewScreen 之间，不改数据来源。
 - 计划档：完整档（`src/app/(app)/AppShell.tsx` 与 `src/components/review/ReviewScreen.tsx` 两个组件）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-review-done-badge`
@@ -36,6 +36,11 @@
 - 次要 2：`ReviewScreen` 反向从 `src/app/(app)/AppShell.tsx` 导入 hook，通用组件依赖 app 布局。→ **另立任务**：无环、build 通过，后续把 context/hook 移到 `src/components/shell/` 中性模块。
 自核（最小修复·完整档由执行方）：原评审代码未改；两条次要均另立任务并有具体方向，无重要意见。未新增验证缺口。
 
+## 合入与整批门禁
+
+- 合入 main：`fc70bf6`（父 `2e8a03b` + `d0b4533`）。
+- 整批门禁（main `565916a`，Node 24.21.0，临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1`、`SHIXI_MODEL=` 置空）：typecheck 0、lint 0、vitest **88 文件 678 条通过**、build 0、e2e **202 passed (1.3m)**。
+
 ## 下一步
 
-合入 main → 整批门禁；随后清理本 worktree 与本地分支。
+等用户验收；只有用户明确确认后才写「已验收」。

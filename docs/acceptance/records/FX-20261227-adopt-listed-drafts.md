@@ -1,6 +1,6 @@
 # FX-20261227 采纳只处理页面列出过的草稿
 
-- 当前状态：待合入（独立评审通过，执行方自核收口）
+- 当前状态：待体验（独立评审通过，已合入 main）
 - 质量通道：最小修复。七条严格条件未命中：只改采纳动作与导入页内部传参，DB 结构/对外 HTTP/CLI/模型/依赖都不变；没有新的模块或数据来源。倾向项「跨多个组件」，取最小修复理由：根因和改法唯一（把页面列出的 id 传进去，只处理交集）。
 - 计划档：完整档（跨 `src/app/actions/drafts.ts`、`src/app/(app)/import/ImportPageClient.tsx`、`src/components/import/ImportScreen.tsx`、`src/components/import/DraftsReview.tsx`）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-adopt-listed`
@@ -41,6 +41,12 @@
 
 2026-12-27 把 main `fc70bf6` 干净合入本分支（merge `bd89d5c`，无冲突；已含 I/J/K 与 ts-fsrs 删除）。同步后重跑 typecheck、lint 和四个相关测试：4 文件 55 条通过（多出 I 的 1 条）。评审过的 L 文件未变，评审仍有效。
 
+## 合入与整批门禁
+
+- 合入 main：`e8c680ac7840a32a01e3300b502a52bcbcb0754b`（父 `fc70bf6` + `1489eab`）。
+- 整批门禁（main `565916a`，Node 24.21.0，临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1`、`SHIXI_MODEL=` 置空）：typecheck 0、lint 0、vitest **88 文件 678 条通过**、build 0、e2e **202 passed (1.3m)**。
+- 后续 F 合入（`565916a`）时 `ImportScreen` 的 props 已把 F 的 `onRerun?` 与本项 `onAdopt(checkedIds, listedIds)` 合并，见 F 记录。
+
 ## 下一步
 
-合入 main；F 合入时再处理导入组件的合并冲突（F 的 onRerun 与本项 onAdopt 签名）→ 受影响检查。
+等用户验收；只有用户明确确认后才写「已验收」。

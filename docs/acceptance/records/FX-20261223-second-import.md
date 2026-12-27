@@ -1,6 +1,6 @@
 # FX-20261223 换一份资料再点「开始萃取」跑的还是旧资料
 
-- 当前状态：实现中（首评通过，已修次要意见，待复评）
+- 当前状态：待体验（复评认可，已合入 main）
 - 质量通道：最小修复。七条严格条件未命中：不改接口形状、DB、依赖；不改模型调用；不是架构重构。两个客户端组件之间加一个可选的内部回调、去掉 `start` 里的错误 rerun 判断，职责与对外行为不变。倾向项命中「跨多个模块」，取最小修复的理由：改动集中在导入页的两个组件，根因和交互路径已经明确。
 - 计划档：完整档（跨 `src/app/(app)/import/ImportPageClient.tsx` 与 `src/components/import/ImportScreen.tsx` 两个组件，不满足轻量档的「单模块」）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261223-fix-fx20261223-second-import`
@@ -54,6 +54,14 @@
 
 2026-12-27 把 main `e8c680a` 合入本分支（merge `f5f89b5`）；仅在 `src/components/import/ImportScreen.tsx` 的 props 冲突里合入本项 `onRerun?` 与 main 的 `onAdopt?: (checkedIds, listedIds)`。同步后 typecheck、lint 与四个相关测试文件 62 条通过。评审过的改动（迟到响应 guard）在 `209b680`，同步后请评审一号对受影响部分复看。
 
+- 复评结论（评审一号 W19，版本 `c76c63e`）：**认可**；迟到 start/rerun 测试与合并结果通过，无新重要问题、无维持项。
+
+## 合入与整批门禁
+
+- 合入 main：`565916af2a8878ba9ba0ceff2c429e8c2278980b`（父 `e8c680a` + `c76c63e`）。
+- 整批门禁（main `565916a`，Node 24.21.0，临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1`、`SHIXI_MODEL=` 置空）：typecheck 0、lint 0、vitest **88 文件 678 条通过**、build 0、e2e **202 passed (1.3m)**。
+- 之后仅有本批记录状态更新的文档提交，未再改源码。
+
 ## 下一步
 
-评审一号复看迟到响应修正与合并结果；自核收口后合入 main → 受影响检查。
+等用户验收；只有用户明确确认后才写「已验收」。
