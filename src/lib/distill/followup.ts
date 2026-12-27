@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { t } from '@/copy/zh-CN';
 import type { Db } from '@/lib/db/client';
@@ -14,7 +16,9 @@ import {
   insertFollowupDraft,
   startRun,
 } from '@/lib/db/repo';
+import { extractPdf } from '@/lib/ingest/extract-pdf';
 import { findQuote, quoteContext } from '@/lib/ingest/normalize';
+import { pageOfOffset } from '@/lib/ingest/sections';
 import { followupKey } from '@/lib/followup/key';
 import type { FollowupActionResult, FollowupFailReason } from '@/lib/followup/types';
 import type { LogLine, Where } from '@/lib/view/types';
@@ -50,6 +54,17 @@ function isUniqueConstraint(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
   return code === 'SQLITE_CONSTRAINT_UNIQUE' ||
     (error instanceof Error && /UNIQUE constraint failed: cards\.source_id, cards\.followup_key/.test(error.message));
+}
+
+/** Recompute the PDF page starts from the stored file; only use them when the text still matches byte for byte. */
+async function pdfPageStarts(sourceId: string, fileName: string | null, storedText: string): Promise<number[] | undefined> {
+  try {
+    const data = new Uint8Array(await readFile(join(process.cwd(), 'data', 'files', fileName ?? `${sourceId}.pdf`)));
+    const extracted = await extractPdf(data, fileName ?? `${sourceId}.pdf`);
+    return extracted.text === storedText ? extracted.pageStarts : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parentSectionFor(
@@ -164,8 +179,10 @@ export async function executeFollowup(
     const quoteSection = sections.find((section) => match.start >= section.start && match.start < section.end) ??
       parentSection;
     if (quoteSection) {
+      const pageStarts = source.kind === 'pdf' ? await pdfPageStarts(sourceId, source.fileName, stored.text) : undefined;
       where = source.kind === 'pdf'
-        ? { kind: 'page', page: quoteSection.pageStart ?? (parent.whereKind === 'page' ? parent.wherePage ?? 1 : 1) }
+        ? { kind: 'page', page: pageStarts ? pageOfOffset(pageStarts, match.start)
+          : quoteSection.pageStart ?? (parent.whereKind === 'page' ? parent.wherePage ?? 1 : 1) }
         : { kind: 'section', n: quoteSection.idx, title: quoteSection.title };
       const lesson = getLesson(sourceId, db);
       const own = lesson?.sections.find((section) => section.idx === quoteSection.idx) ??
