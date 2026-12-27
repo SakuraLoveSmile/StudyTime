@@ -40,6 +40,7 @@ import {
 } from '@/lib/ingest/browser-render';
 import { findQuote, quoteContext } from '@/lib/ingest/normalize';
 import { pageOfOffset, type ExtractedSource, type Section } from '@/lib/ingest/sections';
+import { repairOrphanedLessonSections } from './lesson-links';
 import type { FailReason, LogLine, Material, Step } from '@/lib/view/types';
 import { createModelClient, ModelApiError, type ModelClient } from './client';
 import { DISTILL_CONCURRENCY, resolveModelId } from './model';
@@ -516,6 +517,7 @@ export async function executePipeline(
         }
       });
     });
+    repairOrphanedLessonSections(db, sourceId);
     const lessonDetail = t('import.log.lesson', { sections: String(lessonSections.length) });
     finishStep(lessonIndex, valid ? 'ok' : 'warn', valid ? lessonDetail : `${lessonDetail} · 回退`);
 

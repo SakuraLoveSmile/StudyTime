@@ -1,4 +1,5 @@
 import { searchCards } from '@/lib/db/search-repo';
+import { ensureStartup } from '@/lib/view/live';
 import type { SearchHit } from '@/lib/search/types';
 
 export const runtime = 'nodejs';
@@ -29,6 +30,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ hits: [] });
   }
   try {
+    ensureStartup();
     const hits: SearchHit[] = searchCards(query);
     return json({ hits });
   } catch {

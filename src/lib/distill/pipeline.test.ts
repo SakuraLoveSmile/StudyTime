@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '@/lib/db/client';
 import { cards, runs } from '@/lib/db/schema';
-import { createSource, getLesson, getSource, getSourceText, startRun } from '@/lib/db/repo';
+import { createSource, getLesson, getSource, getSourceText, insertDrafts, startRun } from '@/lib/db/repo';
 import { IngestError, scannedFailure } from '@/lib/ingest/errors';
 import { FakeModelClient, type ModelClient } from './client';
 import { executePipeline, type PipelineInput } from './pipeline';
@@ -283,5 +283,36 @@ describe('pipeline failures map SPEC 5.9 reasons', () => {
     await executePipeline(row.id, run.id, base, { db, client: broken });
     expect(getSource(row.id, db)?.failReason).toBe('unexpected');
     expect(failureOf(run.id).last).toMatchObject({ step: 'classify', status: 'err' });
+  });
+});
+
+describe('pipeline re-extraction lesson links', () => {
+  it('links adopted cards to the new lesson sections and sends unlocatable quotes to the last section', async () => {
+    const { row } = source(base);
+    const client = () => new FakeModelClient({
+      fixtureDir: 'test/fixtures/model', classifyFixture: 'classify-article', distillFixture: 'distill-article',
+    });
+    await executePipeline(row.id, startRun(row.id, db).id, base, { db, client: client() });
+    const pending = db.select().from(cards).where(and(eq(cards.sourceId, row.id), eq(cards.status, 'pending'))).all();
+    const target = pending.find((card) => card.quoteVerified)!;
+    db.update(cards).set({ status: 'adopted', adoptedAt: new Date().toISOString() }).where(eq(cards.id, target.id)).run();
+    const lost = insertDrafts(row.id, [{
+      q: 'lost old card', one: 'one', pts: ['p'], deep: 'deep', followups: [], difficulty: 1, kind: 'fact',
+      quote: 'this quote is not in the source', quoteVerified: false,
+      where: { kind: 'section', n: 1, title: 'old' }, lessonSectionId: null,
+    }], db)[0]!;
+    db.update(cards).set({ status: 'adopted', adoptedAt: new Date().toISOString() }).where(eq(cards.id, lost.id)).run();
+    const before = db.select().from(cards).where(eq(cards.id, target.id)).get()!;
+
+    await executePipeline(row.id, startRun(row.id, db).id, base, { db, client: client() });
+
+    const after = db.select().from(cards).where(eq(cards.id, target.id)).get()!;
+    const lesson = getLesson(row.id, db)!;
+    const sectionIds = new Set(lesson.sections.map((section) => section.id));
+    expect(after.lessonSectionId).not.toBeNull();
+    expect(sectionIds.has(after.lessonSectionId!)).toBe(true);
+    expect(db.select().from(cards).where(eq(cards.id, lost.id)).get()!.lessonSectionId)
+      .toBe(lesson.sections.at(-1)!.id);
+    expect({ ...after, lessonSectionId: null }).toEqual({ ...before, lessonSectionId: null });
   });
 });
