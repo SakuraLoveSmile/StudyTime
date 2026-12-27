@@ -1,11 +1,12 @@
 # FX-20261227 追问生成改为路由处理器
 
-- 当前状态：实现中（待两次独立评审）
+- 当前状态：实现中（两次评审通过，次要意见已处理，待受影响部分复评）
 - 质量通道：严格质量。依据：新增 HTTP 路由（公共接口/架构变动）。
 - 计划档：完整档
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-followup-route`
 - 分支：`fix/20261227-fx20261227-followup-route`，从 `main` `57889dc` 起步，已干净同步 main `1912b1b`（merge `a551c28`）；约定合入 `main`。
 - 计划确认：2026-12-27 用户确认「G 和 H 都同意按已提交的计划执行」（严格质量·完整档，各自两次独立评审），由鲸鲸 W20 转达。
+- 已知安全边界：新路由不做 Origin/Host/CSRF 校验（同仓 import/rerun/browser POST 也没有）；应用只监听 127.0.0.1，需要猜中 sourceId+cardId+question。后续统一给会调模型/写库的 POST 路由加同源校验和请求体上限，另立任务。
 
 ## 目标与根因
 
@@ -28,16 +29,18 @@ B-FU-07：复习页生成追问时不能阻塞显示答案与评分。原来 `sr
 
 ## 验证（Node 24.21.0，临时 SHIXI_DB，SHIXI_FAKE_MODEL=1）
 
-- 先写失败测试：route/request 两个新测试文件因 `route.ts` / `request.ts` 不存在而失败（exit 1）。
-- 实现后：`npx vitest run src/app/api/followups/route.test.ts src/lib/followup/request.test.ts src/lib/distill/followup.test.ts src/components/answer/followup.test.tsx src/components/review/ReviewSession.test.tsx` → 5 文件 32 条通过。
+- 先写失败测试（首评版本前）：route/request 两个新测试文件因 `route.ts` / `request.ts` 不存在而失败（exit 1，`Cannot find module` / `Failed to resolve import`；日志 `/tmp/shixi-h-red.log`）。
+- 实现后（版本 `b5b52b3`）：`npx vitest run src/app/api/followups/route.test.ts src/lib/followup/request.test.ts src/lib/distill/followup.test.ts src/components/answer/followup.test.tsx src/components/review/ReviewSession.test.tsx` → 5 文件 32 条通过（日志 `/tmp/shixi-h-green2.log`）。
 - `npm run typecheck`、`npm run lint` 退出 0。
-- 新增 e2e `B-FU-07 rating is sent while followup generation is still pending`：临时库给复习演示来源补了 `source_texts`/`source_sections`（种子里原来没有原文），点追问芯片后立即点赞评分；断言评分请求在 `/api/followups` 响应之前发出、页面进入第 2 / 23 张、最终返回 `{state:'added'}` 且数据库出现 pending 追问卡。定向运行 1 passed（1.2s）。
-- NOT RUN：整批合入后的全量 typecheck/test/build/e2e；两次独立评审。
+- 新增 e2e `B-FU-07 rating is sent while followup generation is still pending`：临时库给复习演示来源补了 `source_texts`/`source_sections`（种子里原来没有原文），点追问芯片后立即点赞评分；首版曾断言 `/api/followups` 响应未达时评分请求已发出；评审三号指出依赖 400ms 假延迟后改为 `page.route` 挂起响应，等评分请求和 2/23 张后放行。定向重跑 **1 passed（980ms）**（日志 `/tmp/shixi-h-e2e6.log`）。
+- NOT RUN：整批合入后的全量 typecheck/test/build/e2e；评审复看。
 
 ## 独立评审与回应
 
-待做（待评审一号/二号）。
+- **评审三号 W23（版本 `b5b52b3`）：通过，重要 0 条。** 次要 1 同源/CSRF/Content-Type 校验 → **有意保留本地边界并另立任务**：说明见上「已知安全边界」，与现有 POST 路由一致，非本任务单独补。次要 2 顺序断言依赖 400ms 假延迟可能偶发 → **已修**：e2e 用 `page.route('**/api/followups')` 截住响应，等看到评分请求和进度 2/23 后再放行，断言不依赖机器快慢；重跑定向 e2e 1 passed（980ms）。次要 3 记录没写版本/失败输出/证据 → **已修**：本节与验证段补上首评版本 `b5b52b3`、改前 import 失败、测试/日志位置和本次定向结果。
+- **评审四号 W24（版本 `b5b52b3`）：通过，重要 0 条。** 次要 1 非 2xx 一律映射 network，而坏 body 的 400 是 followed 结构 → **另立任务**：当前唯一调用方总发合法 JSON，坏 body 仅异常调用者；后续让 request 优先采用合法失败 JSON 或区分 4xx。次要 2 同源/Content-Type/body 上限 → 同上「已知安全边界」并另立任务。次要 3 e2e 依赖假延迟 → **已修**（同上）。
+- 自核：两次评审均无重要意见；本次只改了 e2e 夹具的等待方式与记录（未改运行时源码）。e2e 重跑通过；按流程把新版本送评审复看受影响部分。
 
 ## 下一步
 
-送两次独立评审；通过后按用户证据批准再合入 main、跑整批门禁。
+送两位评审复看 e2e 等待方式与记录；收口后把证据交用户批准，批准后再合入 main、跑整批门禁。

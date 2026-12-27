@@ -411,18 +411,28 @@ test('B-FU-07 rating is sent while followup generation is still pending', async 
   const chip = page.getByTestId('an-fu-chip').first();
   await expect(chip).toBeVisible();
   let followupResponded = false;
+  let held = false;
+  const release = Promise.withResolvers<void>();
   page.on('response', (response) => {
     if (response.url().endsWith('/api/followups')) followupResponded = true;
+  });
+  await page.route('**/api/followups', async (route) => {
+    held = true;
+    const upstream = await route.fetch();
+    await release.promise;
+    await route.fulfill({ response: upstream });
   });
   const followupResponse = page.waitForResponse((response) => response.url().endsWith('/api/followups'));
   const ratingRequest = page.waitForRequest((request) => request.method() === 'POST' &&
     request.url().endsWith('/review') && request.headers()['next-action'] !== undefined);
   await chip.click();
+  await expect.poll(() => held).toBe(true);
   await expect(chip).toHaveAttribute('data-state', 'generating');
   await page.locator('[data-testid="rv-rate"][data-rating="3"]').click();
   await ratingRequest;
   expect(followupResponded).toBe(false);
   await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 23 张');
+  release.resolve();
   const answered = await followupResponse;
   expect(answered.status()).toBe(200);
   expect(await answered.json()).toEqual({ state: 'added' });
