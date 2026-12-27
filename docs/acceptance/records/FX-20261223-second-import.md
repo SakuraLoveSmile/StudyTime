@@ -50,6 +50,10 @@
 2026-12-27，独立评审一号（W16，版本 `12f0807`，初始提交）：**通过，重要 0 条**；核对最小修复·完整档成立，主流程（rerun 判定、成功立即 running、同 source 不重建、失败不记 submittedFile、旧选项行为）通过；独立复跑 48/48 测试、typecheck、改动文件 lint、新增 e2e 1 passed，另在临时副本补测浏览器后退重建后仍可 rerun。
 - 次要意见（边界时序）：`start` / `rerun` 的异步结果没有校验请求发出后页面 source 是否已变；点「重新萃取」后不等返回就点「导入」，旧 `/rerun` 的迟到响应会把空表单设成 running。→ **已修**：`navEpochRef` 在采用服务器新 initialView 时递增；`start` / `rerun` 发出前记录 epoch，await 后若变了就丢弃状态提交和 `router.replace`。新增两条组件测试（迟到的 rerun / 迟到的 start 均不改当前画面），现 50/50 通过。该修正涉及已评文件，送评审一号复评受影响部分。
 
+## 合入前同步
+
+2026-12-27 把 main `e8c680a` 合入本分支（merge `f5f89b5`）；仅在 `src/components/import/ImportScreen.tsx` 的 props 冲突里合入本项 `onRerun?` 与 main 的 `onAdopt?: (checkedIds, listedIds)`。同步后 typecheck、lint 与四个相关测试文件 62 条通过。评审过的改动（迟到响应 guard）在 `209b680`，同步后请评审一号对受影响部分复看。
+
 ## 下一步
 
-评审一号复看迟到响应修正；自核收口后合入 main → 受影响检查。
+评审一号复看迟到响应修正与合并结果；自核收口后合入 main → 受影响检查。
