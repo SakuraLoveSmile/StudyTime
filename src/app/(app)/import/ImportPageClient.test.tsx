@@ -181,3 +181,39 @@ it('adopts a new source view when the server initial view changes but not after 
   expect(screen.getByTestId('im-run')).toHaveAttribute('data-busy', 'true');
   expect(nav.replace).toHaveBeenCalledWith('/import?source=source-new');
 });
+it('ignores a late rerun response after the server initial view switched away', async () => {
+  const user = userEvent.setup();
+  const request = Promise.withResolvers<Response>();
+  fetchMock.mockReturnValue(request.promise);
+  const review = oldView('link', 'review');
+  const { rerender } = render(<ImportPageClient initialView={review} />);
+  await user.click(screen.getByTestId('im-run'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  expect(fetchMock.mock.calls[0]![0]).toBe('/api/import/source-old/rerun');
+
+  rerender(<ImportPageClient initialView={fixtureView('import-link').import!} />);
+  expect(await screen.findByTestId('im-url')).toHaveValue('https://blog.example.dev/redis-interview-30');
+  await act(async () => request.resolve(new Response(null, { status: 202 })));
+  expect(screen.getByTestId('im-run')).not.toHaveAttribute('data-busy');
+  expect(screen.getByTestId('im-run')).toHaveTextContent(t('import.run'));
+  expect(screen.getByTestId('im-url')).toHaveValue('https://blog.example.dev/redis-interview-30');
+  expect(nav.replace).not.toHaveBeenCalled();
+});
+
+it('ignores a late start response after the server initial view switched away', async () => {
+  const user = userEvent.setup();
+  const request = Promise.withResolvers<Response>();
+  fetchMock.mockReturnValue(request.promise);
+  const { container, rerender } = render(<ImportPageClient initialView={fixtureView('import-pdf').import!} />);
+  const picker = container.querySelector<HTMLInputElement>('input[type=file]')!;
+  await user.upload(picker, new File(['new'], 'new.pdf', { type: 'application/pdf' }));
+  await user.click(screen.getByTestId('im-run'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+  const other = fixtureView('import-pdf').import!;
+  rerender(<ImportPageClient initialView={{ ...other, sourceId: 'other-source', phase: 'review', input: { ...other.input, fileName: 'other.pdf' } }} />);
+  expect(await screen.findByTestId('im-pdf-title')).toHaveTextContent('other.pdf');
+  await act(async () => request.resolve(jsonResponse({ sourceId: 'source-new' })));
+  expect(screen.getByTestId('im-run')).not.toHaveAttribute('data-busy');
+  expect(nav.replace).not.toHaveBeenCalled();
+});

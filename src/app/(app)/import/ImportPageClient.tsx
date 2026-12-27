@@ -12,11 +12,13 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
   const [view, setView] = useState(initialView);
   const [activeSource, setActiveSource] = useState(initialView.sourceId);
   const activeSourceRef = useRef(initialView.sourceId);
+  const navEpochRef = useRef(0);
   const [nonce, setNonce] = useState(0);
   const [formKey, setFormKey] = useState(0);
 
   useEffect(() => {
     if (initialView.sourceId === activeSourceRef.current) return;
+    navEpochRef.current += 1;
     activeSourceRef.current = initialView.sourceId;
     setActiveSource(initialView.sourceId);
     setView(initialView);
@@ -36,6 +38,7 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
   }, [activeSource, nonce]);
 
   async function start(input: ImportInput, options: ImportOptions) {
+    const epoch = navEpochRef.current;
     const form = new FormData();
     form.set('mode', input.mode);
     if (input.mode === 'link') form.set('url', input.url);
@@ -47,6 +50,7 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
     const response = await fetch('/api/import', { method: 'POST', body: form });
     if (!response.ok) throw new Error(await response.text());
     const body = await response.json() as { sourceId: string };
+    if (epoch !== navEpochRef.current) return;
     activeSourceRef.current = body.sourceId;
     setActiveSource(body.sourceId);
     setView({
@@ -66,8 +70,10 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
 
   async function rerun() {
     if (!view.sourceId) return;
+    const epoch = navEpochRef.current;
     const response = await fetch(`/api/import/${view.sourceId}/rerun`, { method: 'POST' });
     if (!response.ok) throw new Error(await response.text());
+    if (epoch !== navEpochRef.current) return;
     setView(previous => ({ ...previous, phase: 'running', drafts: undefined, summary: undefined, error: undefined, log: [] }));
     setNonce((value) => value + 1);
   }

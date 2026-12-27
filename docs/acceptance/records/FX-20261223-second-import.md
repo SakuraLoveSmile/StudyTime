@@ -1,6 +1,6 @@
 # FX-20261223 换一份资料再点「开始萃取」跑的还是旧资料
 
-- 当前状态：实现中（待独立评审）
+- 当前状态：实现中（首评通过，已修次要意见，待复评）
 - 质量通道：最小修复。七条严格条件未命中：不改接口形状、DB、依赖；不改模型调用；不是架构重构。两个客户端组件之间加一个可选的内部回调、去掉 `start` 里的错误 rerun 判断，职责与对外行为不变。倾向项命中「跨多个模块」，取最小修复的理由：改动集中在导入页的两个组件，根因和交互路径已经明确。
 - 计划档：完整档（跨 `src/app/(app)/import/ImportPageClient.tsx` 与 `src/components/import/ImportScreen.tsx` 两个组件，不满足轻量档的「单模块」）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261223-fix-fx20261223-second-import`
@@ -40,15 +40,16 @@
 环境：Node 24.21.0，临时 `SHIXI_DB`，`SHIXI_FAKE_MODEL=1`；e2e 时 `SHIXI_MODEL=` 置空、临时端口。
 
 - 先写测试（未改代码时）：`npx vitest run "src/app/(app)/import/ImportPageClient.test.tsx"` 退出 1，8 失败 / 4 通过（red 日志 `/tmp/shixi-f-red.log`）；失败点正是旧资料 rerun、成功后未立即 running、新 PDF 失败误显示「重新萃取」、initialView 不更新。
-- 改后：`npx vitest run "src/app/(app)/import/ImportPageClient.test.tsx" src/components/import/ImportScreen.test.tsx` → 48/48 通过（12 + 36）。
+- 改后：`npx vitest run "src/app/(app)/import/ImportPageClient.test.tsx" src/components/import/ImportScreen.test.tsx` → 初始 48/48；修评审次要意见并加两条迟到响应测试后 **50/50**（14 + 36）。
 - `npm run typecheck` 退出 0；`npm run lint` 退出 0。
 - 新增 e2e：`npx playwright test --project=e2e --grep "F starts the new text import"` → 1 passed（3.6s）。测试先在 A 的待审草稿上改题（临时库），点左侧「导入」回空表单，用另一段正文导入 B，确认 URL 换了新 source，再回到 A 看到改过的草稿仍在。旧的对话框内编辑版本在本环境超时，未作为本次验收证据（改用临时库直接改 A 的草稿）。
 - NOT RUN：全批合入后的全量 build/e2e/测试；本项独立评审未做。
 
 ## 独立评审与回应
 
-待做。
+2026-12-27，独立评审一号（W16，版本 `12f0807`，初始提交）：**通过，重要 0 条**；核对最小修复·完整档成立，主流程（rerun 判定、成功立即 running、同 source 不重建、失败不记 submittedFile、旧选项行为）通过；独立复跑 48/48 测试、typecheck、改动文件 lint、新增 e2e 1 passed，另在临时副本补测浏览器后退重建后仍可 rerun。
+- 次要意见（边界时序）：`start` / `rerun` 的异步结果没有校验请求发出后页面 source 是否已变；点「重新萃取」后不等返回就点「导入」，旧 `/rerun` 的迟到响应会把空表单设成 running。→ **已修**：`navEpochRef` 在采用服务器新 initialView 时递增；`start` / `rerun` 发出前记录 epoch，await 后若变了就丢弃状态提交和 `router.replace`。新增两条组件测试（迟到的 rerun / 迟到的 start 均不改当前画面），现 50/50 通过。该修正涉及已评文件，送评审一号复评受影响部分。
 
 ## 下一步
 
-独立评审 → 逐条回应并自核 → 合入 main → 跑受影响检查。
+评审一号复看迟到响应修正；自核收口后合入 main → 受影响检查。
