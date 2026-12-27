@@ -9,6 +9,7 @@ import { reviewSource, type Rating } from '@/lib/derive/review';
 import type { FollowupChipView, FollowupActionResult } from '@/lib/followup/types';
 import type { ReviewView } from '@/lib/view/types';
 import { DoneCard } from './DoneCard';
+import { useReviewDoneBadge } from '@/app/(app)/AppShell';
 import { EmptyCard } from './EmptyCard';
 import { Progress } from './Progress';
 import { Ratings } from './Ratings';
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function ReviewScreen({ view, onType, onReveal, onRate, onGenerateFollowup, onFollowupStateChange }: Props) {
+  useReviewDoneBadge(view.phase === 'done');
   const inputId = useId();
   const { phase, card, typed = '', index, total, intervals } = view;
   const revealed = phase === 'answer';
