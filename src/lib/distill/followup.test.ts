@@ -21,6 +21,7 @@ import {
 import { getImportView } from '@/lib/view/live-import';
 import { getLessonView } from '@/lib/view/live';
 import { followupKey } from '@/lib/followup/key';
+import { extractPdfFile } from '@/lib/ingest/extract-pdf';
 import type { ModelClient } from './client';
 import { FakeModelClient } from './client';
 import { executeFollowup } from './followup';
@@ -139,7 +140,7 @@ describe('P1-02 follow-up generation', () => {
     expect(stored.q).toBe('改过的追问？');
     expect(getImportView(sourceId, db).drafts?.rows[0].followup).toBe(true);
 
-    await adoptDrafts(sourceId, [pending.id]);
+    await adoptDrafts(sourceId, [pending.id], [pending.id]);
     expect(getSource(sourceId, db)?.status).toBe('ready');
     expect(sourceCounts(sourceId, db)).toEqual({ cards: 2, pending: 0 });
     const lesson = getLessonView(sourceId, 'read', db)!;
@@ -224,12 +225,51 @@ describe('P1-02 follow-up generation', () => {
 });
 
 
+it('records the page where the PDF quote actually appears, not the section first page', async () => {
+  const fixtureDir = path.join(process.cwd(), 'test/fixtures/model');
+  const pdfPath = path.join(process.cwd(), 'test/fixtures/ingest/text.pdf');
+  const pdf = await extractPdfFile(pdfPath);
+  const sample = JSON.parse(fs.readFileSync(path.join(fixtureDir, 'followup.json'), 'utf8')) as { card: Record<string, unknown> };
+  const pageTwoStart = pdf.pageStarts![1]!;
+  const quote = pdf.text.slice(pageTwoStart, pageTwoStart + 40);
+  expect(pageTwoStart).toBeGreaterThan(0);
+  const client = new FakeModelClient({ fixtureDir });
+  vi.spyOn(client, 'followup').mockResolvedValue({
+    data: { card: { ...sample.card, quote } as never },
+    usage: { inputTokens: 10, outputTokens: 10, cacheCreationInputTokens: 0, cacheReadInputTokens: 0 },
+  });
+  const sourceId = 'pdf-source';
+  const spy = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+  try {
+    fs.mkdirSync(path.join(dir, 'data', 'files'), { recursive: true });
+    fs.copyFileSync(pdfPath, path.join(dir, 'data', 'files', `${sourceId}.pdf`));
+    createSource({ id: sourceId, kind: 'pdf', title: 'text.pdf', fileName: `${sourceId}.pdf`, status: 'ready', pages: 2 }, db);
+    saveSourceText(sourceId, pdf.text, pdf.sections, db);
+    const sections = setLesson(sourceId, ['一', '二', '三'], [{ title: pdf.sections[0]!.title }], db);
+    const [parent] = insertDrafts(sourceId, [{
+      q: '这一章在讲什么？', one: '缓存失效的三种情形。', pts: ['穿透', '击穿', '雪崩'], deep: '先回忆区别，再回忆对策。',
+      followups: [question], difficulty: 2, kind: 'qa', quote: pdf.text.slice(0, 30), quoteVerified: true,
+      where: { kind: 'page', page: 1 }, lessonSectionId: sections[0]!.id,
+    }], db);
+    db.update(cards).set({ status: 'adopted', adoptedAt: new Date().toISOString() }).where(eq(cards.id, parent!.id)).run();
+    const result = await executeFollowup(sourceId, parent!.id, question, { db, client });
+    expect(result).toEqual({ state: 'added' });
+    const pending = db.select().from(cards).where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).get()!;
+    expect(pending.quoteVerified).toBe(true);
+    expect(pending.whereKind).toBe('page');
+    expect(pending.wherePage).toBe(2);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+
 it('a soft-deleted follow-up card releases the parent chip and the unique key', async () => {
   const { sourceId, parentId } = seed();
   const client = fake();
   await executeFollowup(sourceId, parentId, question, { db, client });
   const first = db.select().from(cards).where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).get()!;
-  await adoptDrafts(sourceId, [first.id]);
+  await adoptDrafts(sourceId, [first.id], [first.id]);
   expect(getLessonView(sourceId, 'read', db)!.sections.flatMap((section) => section.cards)
     .find((card) => card.id === parentId)!.followupStates?.[0]).toEqual({ state: 'generated' });
 
