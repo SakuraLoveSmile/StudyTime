@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { generateFollowupDraft } from '@/app/actions/followups';
+import { requestFollowupDraft } from '@/lib/followup/request';
 import chipStyles from '@/components/ui/Chip.module.css';
 import { t, type CopyKey } from '@/copy/zh-CN';
 import { DeepText } from '@/components/search/DeepText';
@@ -39,7 +39,7 @@ export function AnswerBlock({
   sourceId,
   initialTab = 'one',
   highlightTokens,
-  onGenerate = generateFollowupDraft,
+  onGenerate = requestFollowupDraft,
   onStateChange,
 }: {
   card: CardView;
