@@ -293,7 +293,7 @@ export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db =
     sourceId: source.id,
     deck: deck?.name ?? '',
     title: source.title,
-    origin: source.kind === 'pdf' ? source.fileName ?? '' : source.kind === 'web' ? source.url ?? '' : '',
+    origin: source.kind === 'pdf' ? source.title : source.kind === 'web' ? source.url ?? '' : '',
     kind: source.kind,
     url: source.url ?? undefined,
     material: source.material ?? 'article',

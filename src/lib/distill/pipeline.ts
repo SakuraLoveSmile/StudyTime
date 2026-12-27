@@ -332,6 +332,7 @@ export async function executePipeline(
         }));
       }
     } else if (input.mode === 'pdf') {
+      // fileName only locates the file on disk (<sourceId>.pdf); the uploaded name is source.title.
       const fileName = source.fileName ?? input.fileName ?? `${sourceId}.pdf`;
       const index = begin('read');
       const read = options.readPdf
@@ -348,11 +349,11 @@ export async function executePipeline(
       }
       checkPdfLimits(read.data.byteLength, pages);
       pdfPages = pages;
-      finishStep(index, 'ok', t('import.log.read', { name: fileName, pages: String(pages) }));
+      finishStep(index, 'ok', t('import.log.read', { name: source.title, pages: String(pages) }));
       const extractIndex = begin('extract');
       extracted = options.extractPdf
-        ? await options.extractPdf(read.data, fileName)
-        : await extractPdf(read.data, fileName);
+        ? await options.extractPdf(read.data, source.title)
+        : await extractPdf(read.data, source.title);
       finishStep(extractIndex, 'ok', t('import.log.extract', {
         chars: String(extracted.chars), sections: String(extracted.sections.length),
       }));
