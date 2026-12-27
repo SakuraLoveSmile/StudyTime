@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { acquireSeedLock, releaseSeedLock, seedE2E } from './seed';
+import { eq } from 'drizzle-orm';
+import { cards } from '../../src/lib/db/schema';
+import { acquireSeedLock, releaseSeedLock, seedE2E, withE2EDb } from './seed';
 
 test.setTimeout(120_000);
 
@@ -94,4 +96,29 @@ test('B-13 rerun replaces pending drafts for the same source', async ({ page }) 
   expect(reruns).toBe(1);
   await waitForDrafts(page);
   await expect(page.getByTestId('im-dr-row').first()).toBeVisible();
+});
+test('F starts the new text import and keeps the edited draft of the previous source', async ({ page }) => {
+  const urlA = await startTextImport(page);
+  await waitForDrafts(page);
+  const sourceA = new URL(urlA).searchParams.get('source')!;
+  withE2EDb((db) => {
+    const draft = db.select().from(cards).where(eq(cards.sourceId, sourceA)).get()!;
+    db.update(cards).set({ q: 'F edited question' }).where(eq(cards.id, draft.id)).run();
+  });
+
+  await page.locator('[data-testid="sh-nav-item"][data-target="import"]').click();
+  await expect(page).toHaveURL('/import');
+  await expect(page.getByTestId('im-url')).toHaveValue('');
+
+  await page.getByTestId('im-mode-text').click();
+  await page.getByTestId('im-text').fill(`${TEXT}\n\n第二份资料：${'另一段不同的正文内容，用来确认这次运行的是新资料。'.repeat(12)}`);
+  await page.getByTestId('im-run').click();
+  await expect(page.getByTestId('im-run')).toHaveAttribute('data-busy', 'true');
+  await expect(page).toHaveURL(/\/import\?source=/);
+  await expect(page).not.toHaveURL(urlA);
+  await waitForDrafts(page);
+
+  await page.goto(urlA);
+  await waitForDrafts(page);
+  await expect(page.getByTestId('im-dr-q').filter({ hasText: 'F edited question' })).toHaveCount(1);
 });

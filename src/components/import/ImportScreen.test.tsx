@@ -459,6 +459,6 @@ it('B-09 B-10 forwards selected draft IDs only once and Open leaves them untouch
   await user.click(by('dr-adopt'));
   await user.click(by('dr-adopt'));
   expect(onAdopt).toHaveBeenCalledTimes(1);
-  expect(onAdopt).toHaveBeenCalledWith(view.drafts!.rows.filter(row => row.verified).map(row => row.id));
+  expect(onAdopt).toHaveBeenCalledWith(view.drafts!.rows.filter(row => row.verified).map(row => row.id), view.drafts!.rows.map(row => row.id));
   await act(async () => request.resolve());
 });

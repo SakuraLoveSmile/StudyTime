@@ -89,7 +89,7 @@ describe('import API', () => {
     await waitForReview(sourceId);
     const db = getDb();
     const pending = db.select().from(cards).all().filter((card) => card.status === 'pending');
-    await adoptDrafts(sourceId, [pending[0]!.id]);
+    await adoptDrafts(sourceId, [pending[0]!.id], pending.map((card) => card.id));
     const adopted = db.select().from(cards).all().filter((card) => card.status === 'adopted').length;
     expect(adopted).toBe(1);
 

@@ -16,7 +16,7 @@ interface Props {
   view: ImportView;
   total: number;
   pending: boolean;
-  onAdopt: (ids: string[]) => void;
+  onAdopt: (checkedIds: string[], listedIds: string[]) => void;
   onOpenLesson?: () => void;
   initialEdit?: InitialDraftEdit;
   onValidateQuote?: (quote: string) => Promise<boolean>;
@@ -69,7 +69,7 @@ export function DraftsReview({
     </div>)}
     <div className={styles.actions} data-testid="im-dr-actions">
       <Button disabled={pending || count === 0} data-count={count} data-testid="im-dr-adopt"
-        onClick={() => onAdopt([...checked])}>{t('import.drafts.adopt', { count: formatInt(count) })}</Button>
+        onClick={() => onAdopt([...checked], rows.map(row => row.id))}>{t('import.drafts.adopt', { count: formatInt(count) })}</Button>
       <Button variant="ghost" data-testid="im-dr-open" onClick={onOpenLesson}>{t('import.drafts.open')}</Button>
     </div>
     {editing && onValidateQuote && onSaveDraft && (

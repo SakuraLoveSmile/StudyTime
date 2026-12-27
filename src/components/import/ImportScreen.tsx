@@ -17,7 +17,8 @@ import styles from './ImportScreen.module.css';
 export interface ImportScreenProps {
   view: ImportView;
   onStart?: (input: ImportInput, options: ImportOptions) => Promise<void>;
-  onAdopt?: (checkedIds: string[]) => Promise<void>;
+  onRerun?: () => Promise<void>;
+  onAdopt?: (checkedIds: string[], listedIds: string[]) => Promise<void>;
   onOpenLesson?: () => void;
   initialEdit?: InitialDraftEdit;
   onValidateQuote?: (quote: string) => Promise<boolean>;
@@ -57,7 +58,7 @@ function matchesSource(view: ImportView, input: ImportInput, submittedFile?: Fil
 }
 
 export function ImportScreen({
-  view, onStart, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved, onBrowserRetry,
+  view, onStart, onRerun, onAdopt, onOpenLesson, initialEdit, onValidateQuote, onSaveDraft, onDraftSaved, onBrowserRetry,
 }: ImportScreenProps) {
   const [input, setInput] = useState<ImportInput>(() => ({ mode: view.mode, url: view.input.url, text: view.input.text }));
   const [options, setOptions] = useState<ImportOptions>(() => ({
@@ -96,9 +97,14 @@ export function ImportScreen({
     <h1 className={styles.title} data-testid="im-title">{t('import.title')}</h1>
     <form className={styles.form} data-testid="im-form" noValidate onSubmit={event => {
       event.preventDefault();
-      if (!run.disabled && onStart) void start.invoke(() => {
+      const again = run.key === 'import.run.again' && !!onRerun;
+      if (!run.disabled && (again || onStart)) void start.invoke(async () => {
+        if (again) {
+          await onRerun!();
+          return;
+        }
+        await onStart!(input, options);
         setSubmittedFile(input.mode === 'pdf' ? input.file : undefined);
-        return onStart(input, options);
       });
     }}>
       <Segment data-testid="im-mode" options={modes} value={input.mode} onChange={changeMode} />
@@ -112,7 +118,7 @@ export function ImportScreen({
       onBrowserRetry={onBrowserRetry ? () => { void browser.invoke(onBrowserRetry); } : undefined} />
     {view.phase === 'review' && view.drafts && view.drafts.total > 0 && (
       <DraftsReview key={view.sourceId} view={view} total={view.drafts.total} pending={adopt.pending}
-        onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson}
+        onAdopt={(ids, listed) => { if (onAdopt) void adopt.invoke(() => onAdopt(ids, listed)); }} onOpenLesson={onOpenLesson}
         initialEdit={initialEdit ?? view.edit} onValidateQuote={frameValidate} onSaveDraft={frameSave} onDraftSaved={onDraftSaved} />
     )}
     {view.phase === 'error' && view.error && <ErrorHelp reason={view.error.reason} mode={input.mode} onSwitch={switchToText} />}

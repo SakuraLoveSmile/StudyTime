@@ -46,8 +46,9 @@ export async function saveDraft(sourceId: string, cardId: string, values: DraftE
   return draftRow(updated);
 }
 
-/** B-09/B-24: checked pending drafts become new cards; unchecked are discarded. */
-export async function adoptDrafts(sourceId: string, checkedIds: string[]): Promise<{ href: string }> {
+/** B-09/B-24: checked pending drafts the page listed become new cards, the other listed ones are discarded;
+ * drafts that arrived after the page listed them are left pending. */
+export async function adoptDrafts(sourceId: string, checkedIds: string[], listedIds: string[]): Promise<{ href: string }> {
   const db = getDb();
   const now = new Date();
   db.transaction((tx) => {
@@ -61,7 +62,13 @@ export async function adoptDrafts(sourceId: string, checkedIds: string[]): Promi
       .where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending')))
       .all();
     const checked = new Set(checkedIds);
+    const listed = new Set(listedIds);
+    let remaining = 0;
     for (const card of pending) {
+      if (!listed.has(card.id)) {
+        remaining += 1;
+        continue;
+      }
       if (checked.has(card.id)) {
         tx.update(cards)
           .set({ ...newCardFields(now), status: 'adopted', adoptedAt: now.toISOString() })
@@ -72,7 +79,7 @@ export async function adoptDrafts(sourceId: string, checkedIds: string[]): Promi
       }
     }
     tx.update(sources)
-      .set({ status: 'ready', failReason: null, progress: 100 })
+      .set({ status: remaining > 0 ? 'review' : 'ready', failReason: null, progress: 100 })
       .where(eq(sources.id, sourceId))
       .run();
   });
