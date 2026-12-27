@@ -37,7 +37,7 @@ import {
 
 let started = false;
 
-function ensureStartup(db: Db): void {
+export function ensureStartup(db: Db = getDb()): void {
   if (started) return;
   markInterruptedRuns(db);
   repairOrphanedLessonSections(db);

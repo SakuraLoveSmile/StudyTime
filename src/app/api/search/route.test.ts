@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchHit } from '@/lib/search/types';
 
-const { searchCards } = vi.hoisted(() => ({ searchCards: vi.fn() }));
+const { searchCards, ensureStartup } = vi.hoisted(() => ({ searchCards: vi.fn(), ensureStartup: vi.fn() }));
 vi.mock('@/lib/db/search-repo', () => ({ searchCards }));
+vi.mock('@/lib/view/live', () => ({ ensureStartup }));
 
 import { POST, runtime } from './route';
 
@@ -36,6 +37,7 @@ describe('IF-01 POST /api/search', () => {
     searchCards.mockReturnValue([sampleHit]);
     const response = await POST(request({ query: 'cache' }));
     expect(response.status).toBe(200);
+    expect(ensureStartup).toHaveBeenCalledTimes(1);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toEqual({ hits: [sampleHit] });
     expect(searchCards).toHaveBeenCalledTimes(1);

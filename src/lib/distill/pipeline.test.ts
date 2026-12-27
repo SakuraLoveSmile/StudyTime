@@ -313,8 +313,6 @@ describe('pipeline re-extraction lesson links', () => {
     expect(sectionIds.has(after.lessonSectionId!)).toBe(true);
     expect(db.select().from(cards).where(eq(cards.id, lost.id)).get()!.lessonSectionId)
       .toBe(lesson.sections.at(-1)!.id);
-    expect(after).toMatchObject({
-      status: before.status, q: before.q, one: before.one, quote: before.quote, idx: before.idx, adoptedAt: before.adoptedAt,
-    });
+    expect({ ...after, lessonSectionId: null }).toEqual({ ...before, lessonSectionId: null });
   });
 });
