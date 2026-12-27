@@ -90,11 +90,11 @@ describe('live view adapters', () => {
     expect(getLessonView('missing', 'read', db)).toBeNull();
   });
 
-  it('renders PDF lessons with page quotes and the stored file name as origin', () => {
+  it('renders PDF lessons with page quotes and the uploaded file name as origin', () => {
     const source = db.select().from(sources).where(eq(sources.kind, 'pdf')).get();
     expect(source).toBeTruthy();
     const lesson = getLessonView(source!.id, 'cheat', db);
-    expect(lesson).toMatchObject({ kind: 'pdf', view: 'cheat', origin: source!.fileName });
+    expect(lesson).toMatchObject({ kind: 'pdf', view: 'cheat', origin: '深入理解 JVM 第 3 章.pdf' });
     const card = lesson!.sections.flatMap((section) => section.cards)[0]!;
     expect(card.where.kind).toBe('page');
   });

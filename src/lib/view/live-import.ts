@@ -50,7 +50,7 @@ export function getImportView(sourceId?: string | null, db: Db = getDb()): Impor
     input: {
       url: source.url ?? '',
       text: source.kind === 'text' ? getSourceText(sourceId, db)?.text ?? '' : '',
-      fileName: source.fileName ?? undefined,
+      fileName: source.kind === 'pdf' ? source.title : undefined,
     },
     options: {
       decks,
