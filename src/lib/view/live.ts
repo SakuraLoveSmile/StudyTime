@@ -323,7 +323,7 @@ export interface ReviewQueueResult {
   }>;
 }
 
-export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueResult {
+export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?: readonly string[]): ReviewQueueResult {
   ensureStartup(db);
   const cardRows = db
     .select()
@@ -344,7 +344,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
   const sectionById = new Map(sectionRows.map((section) => [section.id, section]));
   const { dailyNewLimit } = getSettings(db);
 
-  const queue = buildReviewQueue(
+  const queueIds = remainingIds ?? buildReviewQueue(
     cardRows.map((card) => ({
       id: card.id,
       status: card.status,
@@ -358,15 +358,15 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     reviewRows,
     now,
     dailyNewLimit,
-  );
+  ).map((card) => card.id);
 
   const byId = new Map(cardRows.map((card) => [card.id, card]));
   const active = activeFollowupStates(cardRows);
   const cardsOut: ReviewCard[] = [];
   const srs: ReviewQueueResult['srs'] = {};
-  for (const queued of queue) {
-    const card = byId.get(queued.id);
-    if (!card) continue;
+  for (const id of queueIds) {
+    const card = byId.get(id);
+    if (!card || card.status !== 'adopted') continue;
     const source = sourceById.get(card.sourceId);
     const deck = source?.deckId ? deckById.get(source.deckId) : undefined;
     const section = card.lessonSectionId ? sectionById.get(card.lessonSectionId) : undefined;
