@@ -60,11 +60,11 @@ export function readHooks(packageDir?: string): InventoryHooks {
 
 // The dump's own rules: native controls count as the text they show, a row that a scroller cut off is not
 // overflow, and while a dialog locks the page scroll the frame height is the viewport's, like the modal PNG.
-export async function dumpInventory(page: Page, hooks: InventoryHooks): Promise<InventoryEntry> {
+export async function dumpInventory(page: Page, hooks: InventoryHooks, script: string = dumpScript): Promise<InventoryEntry> {
   // The dump refuses such a root too; checking here fails before anything is loaded into the page.
   const roots = await page.evaluate(selector => document.querySelectorAll(selector).length, hooks.root);
   if (roots !== 1) throw new Error(`Inventory root ${hooks.root} matches ${roots} elements, not exactly one`);
-  await page.addScriptTag({ path: dumpScript });
+  await page.addScriptTag({ path: script });
   return page.evaluate(h => (window as unknown as DumpWindow).dumpInventory(h), hooks);
 }
 

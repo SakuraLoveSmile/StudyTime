@@ -1,4 +1,4 @@
-import data from '../../../../docs/design/mvp/2026-12-03/fixtures/canvas-data.json';
+import data from './canvas-data.json';
 import { t } from '@/copy/zh-CN';
 import type { DeckSummary, SourceSummary } from '../types';
 

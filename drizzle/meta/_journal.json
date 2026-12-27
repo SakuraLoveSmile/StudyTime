@@ -22,6 +22,41 @@
       "when": 1796712015740,
       "tag": "0002_loud_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796894494994,
+      "tag": "0003_acoustic_kree",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797313690320,
+      "tag": "0004_late_sir_ram",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797388144021,
+      "tag": "0005_card_search_fts",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797405833342,
+      "tag": "0006_easy_rogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797671582387,
+      "tag": "0007_review_sessions",
+      "breakpoints": true
     }
   ]
 }

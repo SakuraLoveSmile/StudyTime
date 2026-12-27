@@ -1,16 +1,160 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultHooks, dumpInventory, readHooks, saveInventory, type InventoryEntry } from './capture-page';
-import { designDir, frames } from './frame-matrix';
+import { frames, settingsFrames } from './frame-matrix';
+
+const expectedInventoryKeys = [
+  'app-1280.today', 'app-1280.first-run', 'app-1280.today-edge', 'app-1280.import-link', 'app-1280.import-pdf',
+  'app-1280.import-text', 'app-1280.import-running', 'app-1280.import-review', 'app-1280.import-error',
+  'app-1280.library', 'app-1280.library-empty', 'app-1280.lesson-read', 'app-1280.lesson-open', 'app-1280.lesson-deep',
+  'app-1280.lesson-source', 'app-1280.lesson-cheat', 'app-1280.review-question', 'app-1280.review-answer',
+  'app-1280.review-done', 'app-1280.review-empty', 'app-390.today', 'app-390.first-run', 'app-390.today-edge',
+  'app-390.import-link', 'app-390.import-pdf', 'app-390.import-text', 'app-390.import-running', 'app-390.import-review',
+  'app-390.import-error', 'app-390.library', 'app-390.library-empty', 'app-390.lesson-read', 'app-390.lesson-open',
+  'app-390.lesson-deep', 'app-390.lesson-source', 'app-390.lesson-cheat', 'app-390.review-question',
+  'app-390.review-answer', 'app-390.review-done', 'app-390.review-empty', 'app-1280-hover.today',
+  'app-1280-hover.library', 'app-1280-hover.lesson-read', 'app-1280-hover.review-answer',
+  'app-390-scale125.lesson-open', 'app-390-scale125.review-answer',
+];
+
+const expectedFiles = [
+  'app-1280-hover.lesson-read.dark.png',
+  'app-1280-hover.lesson-read.light.png',
+  'app-1280-hover.library.dark.png',
+  'app-1280-hover.library.light.png',
+  'app-1280-hover.review-answer.dark.png',
+  'app-1280-hover.review-answer.light.png',
+  'app-1280-hover.today.dark.png',
+  'app-1280-hover.today.light.png',
+  'app-1280.first-run.dark.png',
+  'app-1280.first-run.light.png',
+  'app-1280.import-error.dark.png',
+  'app-1280.import-error.light.png',
+  'app-1280.import-link.dark.png',
+  'app-1280.import-link.light.png',
+  'app-1280.import-pdf.dark.png',
+  'app-1280.import-pdf.light.png',
+  'app-1280.import-review.dark.png',
+  'app-1280.import-review.light.png',
+  'app-1280.import-running.dark.png',
+  'app-1280.import-running.light.png',
+  'app-1280.import-text.dark.png',
+  'app-1280.import-text.light.png',
+  'app-1280.lesson-cheat.dark.png',
+  'app-1280.lesson-cheat.light.png',
+  'app-1280.lesson-deep.dark.png',
+  'app-1280.lesson-deep.light.png',
+  'app-1280.lesson-open.dark.png',
+  'app-1280.lesson-open.light.png',
+  'app-1280.lesson-read.dark.png',
+  'app-1280.lesson-read.light.png',
+  'app-1280.lesson-source.dark.png',
+  'app-1280.lesson-source.light.png',
+  'app-1280.library-empty.dark.png',
+  'app-1280.library-empty.light.png',
+  'app-1280.library.dark.png',
+  'app-1280.library.light.png',
+  'app-1280.review-answer.dark.png',
+  'app-1280.review-answer.light.png',
+  'app-1280.review-done.dark.png',
+  'app-1280.review-done.light.png',
+  'app-1280.review-empty.dark.png',
+  'app-1280.review-empty.light.png',
+  'app-1280.review-question.dark.png',
+  'app-1280.review-question.light.png',
+  'app-1280.today-edge.dark.png',
+  'app-1280.today-edge.light.png',
+  'app-1280.today.dark.png',
+  'app-1280.today.light.png',
+  'app-390-scale125.lesson-open.dark.png',
+  'app-390-scale125.review-answer.dark.png',
+  'app-390.first-run.dark.png',
+  'app-390.first-run.light.png',
+  'app-390.import-error.dark.png',
+  'app-390.import-error.light.png',
+  'app-390.import-link.dark.png',
+  'app-390.import-link.light.png',
+  'app-390.import-pdf.dark.png',
+  'app-390.import-pdf.light.png',
+  'app-390.import-review.dark.png',
+  'app-390.import-review.light.png',
+  'app-390.import-running.dark.png',
+  'app-390.import-running.light.png',
+  'app-390.import-text.dark.png',
+  'app-390.import-text.light.png',
+  'app-390.lesson-cheat.dark.png',
+  'app-390.lesson-cheat.light.png',
+  'app-390.lesson-deep.dark.png',
+  'app-390.lesson-deep.light.png',
+  'app-390.lesson-open.dark.png',
+  'app-390.lesson-open.light.png',
+  'app-390.lesson-read.dark.png',
+  'app-390.lesson-read.light.png',
+  'app-390.lesson-source.dark.png',
+  'app-390.lesson-source.light.png',
+  'app-390.library-empty.dark.png',
+  'app-390.library-empty.light.png',
+  'app-390.library.dark.png',
+  'app-390.library.light.png',
+  'app-390.review-answer.dark.png',
+  'app-390.review-answer.light.png',
+  'app-390.review-done.dark.png',
+  'app-390.review-done.light.png',
+  'app-390.review-empty.dark.png',
+  'app-390.review-empty.light.png',
+  'app-390.review-question.dark.png',
+  'app-390.review-question.light.png',
+  'app-390.today-edge.dark.png',
+  'app-390.today-edge.light.png',
+  'app-390.today.dark.png',
+  'app-390.today.light.png',
+];
 
 it('expands the manifest to the exact 90 target PNG names', () => {
   expect(frames).toHaveLength(90);
-  expect(frames.map(frame => frame.file).sort())
-    .toEqual(readdirSync(join(designDir, 'frames/target')).filter(name => name.endsWith('.png')).sort());
+  expect(frames.map(frame => frame.file).sort()).toEqual(expectedFiles);
+});
+const expectedSettingsFiles = [
+  'app-1280-dark.settings-theme-dark.dark.png',
+  'app-1280.settings-default.dark.png',
+  'app-1280.settings-default.light.png',
+  'app-1280.settings-error.dark.png',
+  'app-1280.settings-error.light.png',
+  'app-1280.settings-models-error.dark.png',
+  'app-1280.settings-models-error.light.png',
+  'app-1280.settings-models-fetching.dark.png',
+  'app-1280.settings-models-fetching.light.png',
+  'app-1280.settings-models-loaded.dark.png',
+  'app-1280.settings-models-loaded.light.png',
+  'app-1280.settings-reset.dark.png',
+  'app-1280.settings-reset.light.png',
+  'app-1280.settings-saved.dark.png',
+  'app-1280.settings-saved.light.png',
+  'app-390-scale125.settings-default.dark.png',
+  'app-390.settings-default.dark.png',
+  'app-390.settings-default.light.png',
+  'app-390.settings-error.dark.png',
+  'app-390.settings-error.light.png',
+  'app-390.settings-models-error.dark.png',
+  'app-390.settings-models-error.light.png',
+  'app-390.settings-models-fetching.dark.png',
+  'app-390.settings-models-fetching.light.png',
+  'app-390.settings-models-loaded.dark.png',
+  'app-390.settings-models-loaded.light.png',
+  'app-390.settings-reset.dark.png',
+  'app-390.settings-reset.light.png',
+  'app-390.settings-saved.dark.png',
+  'app-390.settings-saved.light.png',
+];
+
+it('expands the repo-owned P1-04 settings matrix to the exact 30 frame names', () => {
+  expect(settingsFrames).toHaveLength(30);
+  expect(settingsFrames.map(frame => frame.file).sort()).toEqual(expectedSettingsFiles);
+  expect(settingsFrames.every(frame => frame.family.width === 1280 || frame.family.query.includes('w=390'))).toBe(true);
 });
 
 describe('element inventory', () => {
@@ -18,14 +162,13 @@ describe('element inventory', () => {
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'shixi-inventory-')); });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('keys one entry per <family>.<state>, exactly like the target inventory', () => {
-    const target = JSON.parse(readFileSync(join(designDir, 'inventory/inventory.json'), 'utf8'));
-    expect([...new Set(frames.map(frame => frame.key))]).toEqual(Object.keys(target));
+  it('keys one entry per <family>.<state> in manifest order', () => {
+    expect([...new Set(frames.map(frame => frame.key))]).toEqual(expectedInventoryKeys);
   });
 
   it('hooks SPEC §7.1 test ids under the shell root unless the package has inventory/hooks.json', () => {
     expect(readHooks()).toEqual({ root: '[data-testid="sh-app"]', convention: 'testid-lower' });
-    expect(readHooks(designDir)).toEqual(defaultHooks);
+    expect(readHooks(dir)).toEqual(defaultHooks);
     mkdirSync(join(dir, 'inventory'));
     writeFileSync(join(dir, 'inventory/hooks.json'), JSON.stringify({ root: 'main', map: { 'MG-X': '.x' }, noText: ['MG-Y'] }));
     expect(readHooks(dir)).toEqual({ root: 'main', convention: 'testid-lower', map: { 'MG-X': '.x' }, noText: ['MG-Y'] });

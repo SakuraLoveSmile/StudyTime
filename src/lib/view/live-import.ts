@@ -9,6 +9,8 @@ import {
   listDecks,
   listSources,
 } from '@/lib/db/repo';
+import { hasImportJob } from '@/lib/distill/jobs';
+import { canOfferBrowserAttempt } from '@/lib/ingest/browser-eligibility';
 import type { ImportMode, ImportView, LogLine } from '@/lib/view/types';
 
 function modeOf(kind: 'web' | 'pdf' | 'text'): ImportMode {
@@ -67,6 +69,10 @@ export function getImportView(sourceId?: string | null, db: Db = getDb()): Impor
   }
   if (source.status === 'failed') {
     view.error = { reason: source.failReason ?? 'unexpected' };
+  }
+  const jobRunning = source.status === 'running' && hasImportJob(sourceId);
+  if (canOfferBrowserAttempt(source, run, jobRunning)) {
+    view.browserAction = true;
   }
   if (pending.length > 0) {
     view.drafts = {

@@ -1,8 +1,11 @@
 import { inArray } from 'drizzle-orm';
 import { getDb, type Db } from '@/lib/db/client';
-import { getLesson, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
+import { getLesson, getSettings, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
 import { cards, decks, lessonSections, reviews } from '@/lib/db/schema';
+import { t } from '@/copy/zh-CN';
 import { followupKey } from '@/lib/followup/key';
+import { resolveModelId } from '@/lib/distill/model';
+import { MODEL_PRESETS } from '@/lib/settings/schema';
 import type { FollowupChipView } from '@/lib/followup/types';
 import type { Card } from '@/lib/db/schema';
 import type {
@@ -10,8 +13,10 @@ import type {
   DeckSummary,
   LessonView,
   LibraryView,
+  PdfPageLocation,
   ReviewCard,
   Screen,
+  SettingsView,
   ShellView,
   SourceSummary,
   TodayView,
@@ -25,6 +30,7 @@ import {
   localDayKey,
   masteryLevel,
   masteryPercent,
+  newCardsFirstRatedToday,
   streakAndHeat,
 } from '@/lib/srs/stats';
 
@@ -38,6 +44,20 @@ function ensureStartup(db: Db): void {
 
 function localDate(isoDateTime: string): string {
   return localDayKey(new Date(isoDateTime));
+}
+
+function visibleCards(rows: Card[]): Card[] {
+  return rows.filter((card) => card.deletedAt === null);
+}
+
+/** Paused cards still count as content; they only leave scheduling queries. */
+function queuedCards(rows: Card[]): Card[] {
+  return visibleCards(rows).filter((card) => card.pausedAt === null);
+}
+
+function visibleReviews(rows: { cardId: string; reviewedAt: string }[], cardRows: Card[]) {
+  const visible = new Set(visibleCards(cardRows).map((card) => card.id));
+  return rows.filter((review) => visible.has(review.cardId));
 }
 
 function statsCards(rows: Card[]) {
@@ -70,7 +90,7 @@ function sourceSummary(row: ReturnType<typeof listSources>[number]): SourceSumma
 function activeFollowupStates(rows: Card[]): Map<string, Card['status']> {
   const active = new Map<string, Card['status']>();
   for (const row of rows) {
-    if (row.followupKey && (row.status === 'pending' || row.status === 'adopted')) {
+    if (row.deletedAt === null && row.followupKey && (row.status === 'pending' || row.status === 'adopted')) {
       active.set(`${row.sourceId}\u0000${row.followupKey}`, row.status);
     }
   }
@@ -85,6 +105,15 @@ function followupStatesFor(row: Card, active: Map<string, Card['status']>): Foll
   });
 }
 
+/** Raw PDF page provenance before the legacy where fallback (SPEC §5.1, ARCHITECTURE §4). */
+export function pdfPageLocationOf(row: Pick<Card, 'whereKind' | 'wherePage'>): PdfPageLocation {
+  if (row.whereKind !== 'page') return { kind: 'unknown' };
+  const raw: unknown = row.wherePage;
+  if (raw === null || raw === undefined) return { kind: 'unknown' };
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return { kind: 'known', page: raw };
+  return { kind: 'invalid' };
+}
+
 function cardView(row: Card, level = masteryLevel(row), followupStates?: FollowupChipView[]): CardView {
   const where: Where = row.whereKind === 'page'
     ? { kind: 'page', page: row.wherePage ?? 1 }
@@ -97,9 +126,12 @@ function cardView(row: Card, level = masteryLevel(row), followupStates?: Followu
     deep: row.deep,
     followups: row.followups,
     ...(followupStates ? { followupStates } : {}),
+    status: row.status === 'pending' ? 'pending' : 'adopted',
+    paused: row.pausedAt !== null,
     difficulty: row.difficulty as CardView['difficulty'],
     level,
     where,
+    pdfPageLocation: pdfPageLocationOf(row),
     quote: {
       before: row.quoteBefore,
       text: row.quote,
@@ -113,6 +145,7 @@ function deckSummaries(db: Db, cardRows: Card[], sourceRows: ReturnType<typeof l
   const byId = new Map(sourceRows.map((source) => [source.id, source]));
   return listDecks(db).map((deck) => {
     const own = cardRows.filter((card) =>
+      card.deletedAt === null &&
       byId.get(card.sourceId)?.deckId === deck.id &&
       (card.status === 'adopted' || card.status === 'pending'));
     return { id: deck.id, name: deck.name, cards: own.length, mastery: masteryPercent(own) };
@@ -122,21 +155,73 @@ function deckSummaries(db: Db, cardRows: Card[], sourceRows: ReturnType<typeof l
 export function getDue(now = new Date(), db: Db = getDb()): number {
   ensureStartup(db);
   const cardRows = db.select().from(cards).all();
-  const reviewRows = db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
-  return dueCounts(statsCards(cardRows), reviewRows, now).due;
+  const reviewRows = visibleReviews(
+    db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
+    cardRows,
+  );
+  const { dailyNewLimit } = getSettings(db);
+  return dueCounts(statsCards(queuedCards(cardRows)), reviewRows, now, dailyNewLimit).due;
 }
 
 export function getShellView(screen: Screen, now = new Date(), db: Db = getDb()): ShellView {
   return { screen, due: getDue(now, db) };
 }
 
+
+export function getSettingsView(now = new Date(), db: Db = getDb()): SettingsView {
+  ensureStartup(db);
+  const settings = getSettings(db);
+  const cardRows = db.select().from(cards).all();
+  const queue = queuedCards(cardRows);
+  const reviewRows = visibleReviews(
+    db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
+    cardRows,
+  );
+  const stats = statsCards(queue);
+  const counts = dueCounts(stats, reviewRows, now, settings.dailyNewLimit);
+  const eligibleNew = stats.filter((card) => card.status === 'adopted' && (card.state ?? 0) === 0).length;
+  const learnedNewToday = newCardsFirstRatedToday(reviewRows, now);
+  const effectiveModelId = resolveModelId(settings.modelId);
+  return {
+    theme: settings.theme,
+    fontScale: settings.fontScale,
+    dailyNewLimit: settings.dailyNewLimit,
+    dailyNewDraft: String(settings.dailyNewLimit),
+    dailyNewError: '',
+    maxIntervalDays: settings.maxIntervalDays,
+    modelId: effectiveModelId,
+    modelDraft: effectiveModelId,
+    modelFetch: 'idle',
+    modelOptions: [...MODEL_PRESETS],
+    modelHintKind: 'idle',
+    modelHintError: '',
+    status: '',
+    statusText: t('settings.status.idle'),
+    feedbackText: '',
+    today: {
+      due: counts.due,
+      reviewDue: counts.reviewDue,
+      learnedNewToday,
+      eligibleNew,
+    },
+    presets: [...MODEL_PRESETS],
+    models: [],
+  };
+}
+
 export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
   ensureStartup(db);
   const sourceRows = listSources(db);
   const cardRows = db.select().from(cards).all();
-  const reviewRows = db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
-  const stats = statsCards(cardRows);
-  const counts = dueCounts(stats, reviewRows, now);
+  const visible = visibleCards(cardRows);
+  const queue = queuedCards(cardRows);
+  const reviewRows = visibleReviews(
+    db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
+    cardRows,
+  );
+  const stats = statsCards(queue);
+  const { dailyNewLimit } = getSettings(db);
+  const counts = dueCounts(stats, reviewRows, now, dailyNewLimit);
   const { streak, heat } = streakAndHeat(reviewRows, now);
   return {
     now: now.toISOString(),
@@ -147,8 +232,8 @@ export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
     dueTomorrow: counts.dueTomorrow,
     streak,
     heat,
-    forecast: forecastCounts(stats, reviewRows, now),
-    decks: deckSummaries(db, cardRows, sourceRows),
+    forecast: forecastCounts(stats, reviewRows, now, dailyNewLimit),
+    decks: deckSummaries(db, visible, sourceRows),
     recent: sourceRows.slice(0, 3).map(sourceSummary),
   };
 }
@@ -156,7 +241,7 @@ export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
 export function getLibraryView(db: Db = getDb()): LibraryView {
   ensureStartup(db);
   const sourceRows = listSources(db);
-  const cardRows = db.select().from(cards).all();
+  const cardRows = visibleCards(db.select().from(cards).all());
   const deckRows = listDecks(db);
   const summaries = deckSummaries(db, cardRows, sourceRows);
   const groups = deckRows
@@ -168,7 +253,7 @@ export function getLibraryView(db: Db = getDb()): LibraryView {
       };
     })
     .filter((group) => group.sources.length > 0);
-  return { sourceCount: sourceRows.length, groups };
+  return { sourceCount: sourceRows.length, decks: summaries, groups };
 }
 
 export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db = getDb()): LessonView | null {
@@ -183,7 +268,7 @@ export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db =
     .from(cards)
     .where(inArray(cards.status, ['adopted', 'pending']))
     .all()
-    .filter((card) => card.sourceId === sourceId);
+    .filter((card) => card.sourceId === sourceId && card.deletedAt === null);
   const bySection = new Map<string, Card[]>();
   for (const card of cardRows) {
     if (!card.lessonSectionId) continue;
@@ -238,22 +323,28 @@ export interface ReviewQueueResult {
   }>;
 }
 
-export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueResult {
+export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?: readonly string[]): ReviewQueueResult {
   ensureStartup(db);
   const cardRows = db
     .select()
     .from(cards)
     .where(inArray(cards.status, ['adopted', 'pending']))
-    .all();
-  const reviewRows = db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
+    .all()
+    .filter((card) => card.deletedAt === null && card.pausedAt === null);
+  const allCards = db.select().from(cards).all();
+  const reviewRows = visibleReviews(
+    db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
+    allCards,
+  );
   const sourceRows = listSources(db);
   const sourceById = new Map(sourceRows.map((source) => [source.id, source]));
   const deckRows = listDecks(db);
   const deckById = new Map(deckRows.map((deck) => [deck.id, deck]));
   const sectionRows = db.select().from(lessonSections).all();
   const sectionById = new Map(sectionRows.map((section) => [section.id, section]));
+  const { dailyNewLimit } = getSettings(db);
 
-  const queue = buildReviewQueue(
+  const queueIds = remainingIds ?? buildReviewQueue(
     cardRows.map((card) => ({
       id: card.id,
       status: card.status,
@@ -266,15 +357,16 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     })),
     reviewRows,
     now,
-  );
+    dailyNewLimit,
+  ).map((card) => card.id);
 
   const byId = new Map(cardRows.map((card) => [card.id, card]));
   const active = activeFollowupStates(cardRows);
   const cardsOut: ReviewCard[] = [];
   const srs: ReviewQueueResult['srs'] = {};
-  for (const queued of queue) {
-    const card = byId.get(queued.id);
-    if (!card) continue;
+  for (const id of queueIds) {
+    const card = byId.get(id);
+    if (!card || card.status !== 'adopted') continue;
     const source = sourceById.get(card.sourceId);
     const deck = source?.deckId ? deckById.get(source.deckId) : undefined;
     const section = card.lessonSectionId ? sectionById.get(card.lessonSectionId) : undefined;
@@ -300,6 +392,6 @@ export function getReviewQueue(now = new Date(), db: Db = getDb()): ReviewQueueR
     };
   }
 
-  const counts = dueCounts(statsCards(cardRows), reviewRows, now);
+  const counts = dueCounts(statsCards(cardRows), reviewRows, now, dailyNewLimit);
   return { queue: cardsOut, nextDue: counts.dueTomorrow, srs };
 }

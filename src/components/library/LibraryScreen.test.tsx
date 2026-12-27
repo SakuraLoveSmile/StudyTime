@@ -42,3 +42,24 @@ it('S-01 S-17 shows the empty block and its import action', () => {
   expect(empty.getByTestId('lb-empty-cta')).toHaveAttribute('href', '/import');
   for (const id of ['lb-sub','lb-import','lb-group']) expect(screen.queryByTestId(id)).toBeNull();
 });
+
+it('S-01 places the search landmark between the header and the library contents', () => {
+  renderState('library');
+  const header = screen.getByTestId('lb-hdr');
+  const form = screen.getByTestId('ps-form');
+  const group = screen.getAllByTestId('lb-group')[0]!;
+  expect(header.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(form.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId('lb-sub')).toBeVisible();
+});
+
+it('S-01 keeps the search landmark below the empty library heading', () => {
+  renderState('library-empty');
+  const header = screen.getByTestId('lb-hdr');
+  const form = screen.getByTestId('ps-form');
+  const empty = screen.getByTestId('lb-empty');
+  expect(header.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(form.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(form).toBeVisible();
+  expect(screen.queryByTestId('lb-sub')).toBeNull();
+});

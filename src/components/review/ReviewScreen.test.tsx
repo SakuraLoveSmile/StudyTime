@@ -14,7 +14,7 @@ function show(state: string) {
 it.each(['question', 'answer', 'done', 'empty'])('S-01 S-02 selects review and sets the today badge for %s', phase => {
   show(phase);
   const nav = screen.getAllByTestId('sh-nav-item');
-  expect(nav.map(link => link.dataset.target)).toEqual(['today', 'import', 'library', 'review']);
+  expect(nav.map(link => link.dataset.target)).toEqual(['today', 'import', 'library', 'review', 'settings']);
   expect(nav.filter(link => link.dataset.current === 'true')).toEqual([nav[3]]);
   const badge = screen.queryByTestId('sh-nav-badge');
   if (phase === 'question' || phase === 'answer') {

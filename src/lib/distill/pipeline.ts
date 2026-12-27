@@ -9,6 +9,7 @@ import {
   discardPendingDrafts,
   finishRun,
   getOrCreateDeck,
+  getSettings,
   getSource,
   getSourceText,
   insertDrafts,
@@ -29,11 +30,19 @@ import { extractPdf, checkPdfLimits } from '@/lib/ingest/extract-pdf';
 import { extractText } from '@/lib/ingest/extract-text';
 import { extractWeb } from '@/lib/ingest/extract-web';
 import { fetchPage, type FetchImpl } from '@/lib/ingest/fetch';
+import {
+  BrowserRenderError,
+  isChallengeOrLoginPage,
+  renderPageWithBrowser,
+  type BrowserLauncher,
+  type BrowserRenderer,
+  type RenderedPage,
+} from '@/lib/ingest/browser-render';
 import { findQuote, quoteContext } from '@/lib/ingest/normalize';
 import { pageOfOffset, type ExtractedSource, type Section } from '@/lib/ingest/sections';
 import type { FailReason, LogLine, Material, Step } from '@/lib/view/types';
 import { createModelClient, ModelApiError, type ModelClient } from './client';
-import { DISTILL_CONCURRENCY, modelId } from './model';
+import { DISTILL_CONCURRENCY, resolveModelId } from './model';
 import { addUsage, costOf, ZERO_USAGE, type TokenUsage } from './pricing';
 import type { DistillCard, LessonOutput } from './schemas';
 import { chunkTarget, totalTarget, type CardSize } from './targets';
@@ -48,6 +57,18 @@ export interface PipelineInput {
   size: CardSize;
 }
 
+export interface BrowserRestore {
+  reason: FailReason;
+  log: LogLine[];
+}
+
+export interface BrowserPipelineOptions {
+  restore: BrowserRestore;
+  render?: BrowserRenderer;
+  launch?: BrowserLauncher;
+  timeoutMs?: number;
+}
+
 export interface PipelineOptions {
   db?: Db;
   client?: ModelClient;
@@ -58,10 +79,13 @@ export interface PipelineOptions {
   extractPdf?: (data: Uint8Array, fileName: string) => Promise<ExtractedSource>;
   now?: () => Date;
   notify?: () => void;
+  /** P1-06: run the link fetch step through the local isolated headless browser. */
+  browser?: BrowserPipelineOptions;
 }
 
 class NoKeyError extends Error {}
 class EmptyCardsError extends Error {}
+class BrowserFailureError extends Error {}
 
 interface VerifiedCard {
   card: DistillCard;
@@ -164,6 +188,7 @@ export async function executePipeline(
 ): Promise<void> {
   const db = options.db ?? getDb();
   const client = options.client ?? createModelClient();
+  const model = resolveModelId(getSettings(db).modelId);
   const notify = () => options.notify?.();
   const log: LogLine[] = [];
   const startedAt = new Map<number, number>();
@@ -210,7 +235,32 @@ export async function executePipeline(
     finishRun(runId, {
       status: 'failed',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
+      usage: usage as unknown as Record<string, unknown>,
+      log,
+    }, db);
+    notify();
+  };
+
+  const failBrowser = () => {
+    const browser = options.browser!;
+    log.length = 0;
+    for (const line of browser.restore.log) log.push({ ...line });
+    let failedIndex = -1;
+    for (let i = log.length - 1; i >= 0; i -= 1) {
+      if (log[i]!.status === 'err') {
+        failedIndex = i;
+        break;
+      }
+    }
+    if (failedIndex >= 0) log[failedIndex] = { ...log[failedIndex]!, browserFailed: true };
+    else log.push({ step: 'fetch', status: 'err', detail: '', browserFailed: true });
+    discardPendingDrafts(sourceId, db);
+    updateSource(sourceId, { status: 'failed', failReason: browser.restore.reason }, db);
+    finishRun(runId, {
+      status: 'failed',
+      seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log,
     }, db);
@@ -229,27 +279,58 @@ export async function executePipeline(
     let extracted: ExtractedSource;
     let pdfPages: number | undefined;
     if (input.mode === 'link') {
-      const index = begin('fetch');
-      let page;
-      try {
-        page = await fetchPage(input.url!, options.fetchImpl);
-      } catch (error) {
-        if (error instanceof IngestError) throw error;
-        throw new IngestError(httpFailure(0));
+      if (options.browser) {
+        const index = begin('fetch');
+        running(index, t('import.log.browser.running'));
+        let rendered: RenderedPage;
+        try {
+          const render = options.browser.render ?? renderPageWithBrowser;
+          rendered = await render(input.url!, {
+            timeoutMs: options.browser.timeoutMs,
+            launch: options.browser.launch,
+          });
+          if (rendered.status < 200 || rendered.status >= 400) {
+            throw new BrowserRenderError('http', rendered.status);
+          }
+          if (isChallengeOrLoginPage(rendered.html)) {
+            throw new BrowserRenderError('navigation');
+          }
+        } catch {
+          throw new BrowserFailureError();
+        }
+        finishStep(index, 'ok', t('import.log.browser.done'));
+        const extractIndex = begin('extract');
+        try {
+          extracted = extractWeb(rendered.html, rendered.finalUrl || input.url!);
+        } catch {
+          throw new BrowserFailureError();
+        }
+        finishStep(extractIndex, 'ok', t('import.log.extract.web', {
+          chars: String(extracted.chars), sections: String(extracted.sections.length),
+        }));
+      } else {
+        const index = begin('fetch');
+        let page;
+        try {
+          page = await fetchPage(input.url!, options.fetchImpl);
+        } catch (error) {
+          if (error instanceof IngestError) throw error;
+          throw new IngestError(httpFailure(0));
+        }
+        finishStep(index, 'ok', t('import.log.fetch', {
+          name: fetchName(page.finalUrl), kb: (page.bytes / 1000).toFixed(1),
+        }));
+        const extractIndex = begin('extract');
+        try {
+          extracted = extractWeb(page.html, page.finalUrl);
+        } catch (error) {
+          if (error instanceof IngestError) throw error;
+          throw new IngestError(networkFailure(false));
+        }
+        finishStep(extractIndex, 'ok', t('import.log.extract.web', {
+          chars: String(extracted.chars), sections: String(extracted.sections.length),
+        }));
       }
-      finishStep(index, 'ok', t('import.log.fetch', {
-        name: fetchName(page.finalUrl), kb: (page.bytes / 1000).toFixed(1),
-      }));
-      const extractIndex = begin('extract');
-      try {
-        extracted = extractWeb(page.html, page.finalUrl);
-      } catch (error) {
-        if (error instanceof IngestError) throw error;
-        throw new IngestError(networkFailure(false));
-      }
-      finishStep(extractIndex, 'ok', t('import.log.extract.web', {
-        chars: String(extracted.chars), sections: String(extracted.sections.length),
-      }));
     } else if (input.mode === 'pdf') {
       const fileName = source.fileName ?? input.fileName ?? `${sourceId}.pdf`;
       const index = begin('read');
@@ -288,7 +369,7 @@ export async function executePipeline(
     progress({ progress: 10, pages: pdfPages ?? null });
 
     const classifyIndex = begin('classify');
-    const classified = await client.classify({ title: extracted.title, text: extracted.text });
+    const classified = await client.classify({ title: extracted.title, text: extracted.text }, { modelId: model });
     usage = addUsage(usage, classified.usage);
     const material: Material = input.kind === 'auto' ? classified.data.material : input.kind;
     let deckId = input.deckId ?? null;
@@ -323,7 +404,7 @@ export async function executePipeline(
           chunk: chunk.text,
           material,
           target,
-        });
+        }, { modelId: model });
         usage = addUsage(usage, result.usage);
         return { chunk, cards: result.data.cards };
       }));
@@ -396,7 +477,7 @@ export async function executePipeline(
         title: extracted.title,
         sections: extracted.sections.map(({ idx, title }) => ({ idx, title })),
         cards: inserted.map((card) => ({ id: card.id, q: card.q })),
-      });
+      }, { modelId: model });
       usage = addUsage(usage, lessonResult.usage);
       lessonData = lessonResult.data;
     } catch (error) {
@@ -441,12 +522,13 @@ export async function executePipeline(
     finishRun(runId, {
       status: 'done',
       seconds: Number(((Date.now() - runStarted) / 1000).toFixed(1)),
-      costUsd: costOf(modelId(), usage),
+      costUsd: costOf(model, usage),
       usage: usage as unknown as Record<string, unknown>,
       log,
     }, db);
     notify();
   } catch (error) {
-    fail(error);
+    if (error instanceof BrowserFailureError && options.browser) failBrowser();
+    else fail(error);
   }
 }

@@ -36,6 +36,7 @@ export function logLines(view: ImportView) {
     name: t(`import.step.${line.step}`),
     detail: line.detail,
     time: line.seconds === undefined ? undefined : formatSeconds(line.seconds),
+    browserFailed: line.browserFailed === true,
   }));
 }
 

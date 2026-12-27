@@ -1,4 +1,5 @@
 import type { Rating } from '@/lib/derive/review';
+import { tierForMaxInterval, type MaxIntervalDays } from '@/lib/settings/schema';
 
 /** OD4：每日新卡上限 20；调度用固定艾宾浩斯阶梯。 */
 export const NEW_CARDS_PER_DAY = 20;
@@ -88,29 +89,40 @@ export function resolveTier(fields: SrsCardFields): number {
 }
 
 /** SPEC §5.16: due − now for ratings 1–4 (10 minutes / stay / next / skip). */
-export function previewIntervals(fields: SrsCardFields, now = new Date()): [number, number, number, number] {
-  const current = resolveTier(fields);
+export function previewIntervals(
+  fields: SrsCardFields,
+  now = new Date(),
+  options: { maxIntervalDays?: MaxIntervalDays } = {},
+): [number, number, number, number] {
+  const maxTier = options.maxIntervalDays === undefined ? MAX_TIER : tierForMaxInterval(options.maxIntervalDays);
+  const current = Math.min(resolveTier(fields), maxTier);
   const tiers = [
     0,
     current,
-    Math.min(current + 1, MAX_TIER),
-    Math.min(current + 2, MAX_TIER),
+    Math.min(current + 1, maxTier),
+    Math.min(current + 2, maxTier),
   ];
   void now;
   return tiers.map((tier) => tierMs(tier)) as [number, number, number, number];
 }
 
 /** SPEC §5.16: apply one of the four ladder directions. */
-export function applyRating(fields: SrsCardFields, rating: Rating, now = new Date()): {
+export function applyRating(
+  fields: SrsCardFields,
+  rating: Rating,
+  now = new Date(),
+  options: { maxIntervalDays?: MaxIntervalDays } = {},
+): {
   card: PersistedCardFields;
   log: CompletedReviewLog;
 } {
-  const current = resolveTier(fields);
+  const maxTier = options.maxIntervalDays === undefined ? MAX_TIER : tierForMaxInterval(options.maxIntervalDays);
+  const current = Math.min(resolveTier(fields), maxTier);
   const tier = rating === 1
     ? 0
     : rating === 2
       ? current
-      : Math.min(current + (rating === 4 ? 2 : 1), MAX_TIER);
+      : Math.min(current + (rating === 4 ? 2 : 1), maxTier);
   const previousState = fields.state ?? 0;
   const state = rating === 1
     ? (previousState === 2 || previousState === 3 ? 3 : 1)

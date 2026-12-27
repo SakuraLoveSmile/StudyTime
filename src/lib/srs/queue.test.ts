@@ -56,4 +56,13 @@ describe('SPEC 5.15 / OD5 review queue', () => {
     const cards = [card({ id: 'again', due: at(4, 8) })];
     expect(buildReviewQueue(cards, [], now).map((entry) => entry.id)).toEqual(['again']);
   });
+
+  it('P1-04 caps new cards by the injected dailyNewLimit', () => {
+    const cards = Array.from({ length: 35 }, (_, i) =>
+      card({ id: `new-${i}`, state: 0, due: at(5, 8), sourceCreatedAt: at(1), idx: i }));
+    expect(buildReviewQueue(cards, [], now)).toHaveLength(20);
+    expect(buildReviewQueue(cards, [], now, 30)).toHaveLength(30);
+    const reviews = [review('new-0', 5), review('new-1', 5)];
+    expect(buildReviewQueue(cards, reviews, now, 30)).toHaveLength(28);
+  });
 });

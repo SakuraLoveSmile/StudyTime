@@ -47,6 +47,14 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
     router.replace(`/import?source=${body.sourceId}`);
   }
 
+  async function retryWithBrowser() {
+    if (!view.sourceId) return;
+    const response = await fetch(`/api/import/${view.sourceId}/browser`, { method: 'POST' });
+    if (!response.ok) throw new Error(await response.text());
+    setView({ ...view, phase: 'running', drafts: undefined, summary: undefined, error: undefined, log: [], browserAction: false });
+    setNonce(value => value + 1);
+  }
+
   async function adopt(ids: string[]) {
     if (!view.sourceId) return;
     const { href } = await adoptDrafts(view.sourceId, ids);
@@ -68,5 +76,6 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
     onValidateQuote={view.sourceId ? (quote) => validateDraftQuote(view.sourceId!, quote) : undefined}
     onSaveDraft={view.sourceId ? (cardId, values) => saveDraft(view.sourceId!, cardId, values) : undefined}
     onDraftSaved={applyDraft}
+    onBrowserRetry={retryWithBrowser}
   />;
 }

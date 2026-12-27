@@ -4,6 +4,8 @@ import { useId, useState } from 'react';
 import { generateFollowupDraft } from '@/app/actions/followups';
 import chipStyles from '@/components/ui/Chip.module.css';
 import { t, type CopyKey } from '@/copy/zh-CN';
+import { DeepText } from '@/components/search/DeepText';
+import { HighlightedText } from '@/components/search/HighlightedText';
 import type { CardView, LessonOpen } from '@/lib/view/types';
 import type {
   FollowupActionResult,
@@ -36,12 +38,14 @@ export function AnswerBlock({
   card,
   sourceId,
   initialTab = 'one',
+  highlightTokens,
   onGenerate = generateFollowupDraft,
   onStateChange,
 }: {
   card: CardView;
   sourceId: string;
   initialTab?: Tab;
+  highlightTokens?: readonly string[];
   onGenerate?: (sourceId: string, cardId: string, question: string) => Promise<FollowupActionResult>;
   onStateChange?: (cardId: string, index: number, chip: FollowupChipView) => void;
 }) {
@@ -82,10 +86,9 @@ export function AnswerBlock({
         }}>{t(`answer.tab.${tab}`)}</button>)}
     </div>
     <div className={styles.pane} role="tabpanel" tabIndex={0} id={id + 'panel'} aria-labelledby={id + selected} data-testid="an-pane" data-pane={selected}>
-      {selected === 'one' && <p>{card.one}</p>}
-      {selected === 'pts' && <ol>{card.pts.map((point, i) => <li key={i}>{point}</li>)}</ol>}
-      {selected === 'deep' && <p>{card.deep.split(/(\x60[^\x60]+\x60)/g).map((part, i) =>
-        i % 2 ? <code key={i}>{part.slice(1, -1)}</code> : part)}</p>}
+      {selected === 'one' && <p><HighlightedText text={card.one} tokens={highlightTokens} /></p>}
+      {selected === 'pts' && <ol>{card.pts.map((point, i) => <li key={i}><HighlightedText text={point} tokens={highlightTokens} /></li>)}</ol>}
+      {selected === 'deep' && <p><DeepText text={card.deep} tokens={highlightTokens} /></p>}
     </div>
     {card.followups.length > 0 && <div className={styles.followups} data-testid="an-fu">
       <span className={styles.label} data-testid="an-fu-label">{t('answer.followups')}</span>

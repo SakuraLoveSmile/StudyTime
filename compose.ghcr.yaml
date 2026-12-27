@@ -1,0 +1,38 @@
+name: shixi
+
+services:
+  shixi:
+    image: ${SHIXI_IMAGE:?Set SHIXI_IMAGE to the published GHCR digest}
+    pull_policy: always
+    # Linux Docker Engine only. Do not publish ports or change the loopback launcher.
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: ${SHIXI_RUNTIME_ENV:-./deploy/docker/runtime.env}
+        required: true
+    environment:
+      NODE_ENV: production
+      PORT: ${SHIXI_PORT:-3000}
+      SHIXI_DB: /app/data/shixi.db
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    volumes:
+      - shixi-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+      - /app/.next/cache:rw,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0755
+    shm_size: 1gb
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  shixi-data:

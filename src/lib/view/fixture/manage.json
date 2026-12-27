@@ -1,0 +1,466 @@
+{
+  "base": "SX-MVP-UI (P0) + SX-P1-01-UI + SX-P1-03-UI card and theme management",
+  "now": {
+    "date": "12 月 3 日 · 周四"
+  },
+  "decks": [
+    {
+      "name": "Redis",
+      "cards": 34,
+      "mastery": 68
+    },
+    {
+      "name": "计算机网络",
+      "cards": 52,
+      "mastery": 85
+    },
+    {
+      "name": "Java 并发",
+      "cards": 50,
+      "mastery": 40
+    },
+    {
+      "name": "React",
+      "cards": 28,
+      "mastery": 22
+    }
+  ],
+  "today": {
+    "due": 23,
+    "reviewCount": 18,
+    "newCount": 5,
+    "minutes": 12,
+    "streak": 12,
+    "heat": "0120310230120031201302013210302112031023012301200321012030213012210320130213021013201320123021320213123212321323",
+    "forecast": [
+      [
+        "今天",
+        23
+      ],
+      [
+        "周五",
+        18
+      ],
+      [
+        "周六",
+        11
+      ],
+      [
+        "周日",
+        14
+      ],
+      [
+        "周一",
+        9
+      ],
+      [
+        "周二",
+        12
+      ],
+      [
+        "周三",
+        9
+      ]
+    ],
+    "recent": [
+      {
+        "title": "深入理解 JVM 第 3 章.pdf",
+        "kind": "pdf",
+        "page": 41,
+        "pages": 68,
+        "status": "running",
+        "progress": 62
+      },
+      {
+        "title": "Redis 高频面试题 30 问",
+        "kind": "web",
+        "cards": 34,
+        "status": "ready"
+      },
+      {
+        "title": "TCP 连接管理图解",
+        "kind": "web",
+        "cards": 12,
+        "status": "ready"
+      }
+    ]
+  },
+  "todayEdge": {
+    "due": 1284,
+    "reviewCount": 1264,
+    "newCount": 20,
+    "minutes": 642,
+    "streak": 0,
+    "heat": "0120310230120031201302013210302112031023012301200321012030213012210320130213021013201320123021321200000000000000",
+    "forecast": [
+      [
+        "今天",
+        1284
+      ],
+      [
+        "周五",
+        96
+      ],
+      [
+        "周六",
+        40
+      ],
+      [
+        "周日",
+        18
+      ],
+      [
+        "周一",
+        7
+      ],
+      [
+        "周二",
+        3
+      ],
+      [
+        "周三",
+        0
+      ]
+    ],
+    "decks": [
+      {
+        "name": "分布式系统与一致性协议（Raft / Paxos / ZAB）",
+        "cards": 1206,
+        "mastery": 7
+      },
+      {
+        "name": "Redis",
+        "cards": 34,
+        "mastery": 100
+      },
+      {
+        "name": "计算机网络",
+        "cards": 52,
+        "mastery": 85
+      },
+      {
+        "name": "React",
+        "cards": 0,
+        "mastery": 0
+      }
+    ],
+    "recent": [
+      {
+        "title": "云原生架构白皮书（2026 版）第二部分：服务网格、可观测性与多集群流量治理.pdf",
+        "kind": "pdf",
+        "page": 3,
+        "pages": 212,
+        "status": "running",
+        "progress": 1
+      },
+      {
+        "title": "Kafka 面试题 50 问",
+        "kind": "web",
+        "cards": 61,
+        "status": "review",
+        "pending": 61
+      },
+      {
+        "title": "团队 Wiki：缓存设计规范",
+        "kind": "web",
+        "status": "failed",
+        "reason": "页面需要登录"
+      }
+    ]
+  },
+  "import": {
+    "url": "https://blog.example.dev/redis-interview-30",
+    "deck": "Redis",
+    "kind": "自动识别",
+    "size": "标准",
+    "log": [
+      {
+        "s": "ok",
+        "k": "抓取页面",
+        "d": "redis-interview-30 · 48.2 KB",
+        "t": "0.8s"
+      },
+      {
+        "s": "ok",
+        "k": "提取正文",
+        "d": "去除导航与广告 · 6,214 字 · 9 个章节",
+        "t": "0.3s"
+      },
+      {
+        "s": "ok",
+        "k": "识别素材",
+        "d": "面试题集 · 检测到 30 道题",
+        "t": "2.1s"
+      },
+      {
+        "s": "ok",
+        "k": "萃取卡片",
+        "d": "34 张（30 问答 + 4 知识点）",
+        "t": "41.6s"
+      },
+      {
+        "s": "warn",
+        "k": "引用校验",
+        "d": "33/34 通过 · 1 张需要你确认",
+        "t": "0.1s"
+      },
+      {
+        "s": "ok",
+        "k": "生成课程页",
+        "d": "目录 5 节 · 三句话总结",
+        "t": "0.2s"
+      }
+    ],
+    "runningLine": {
+      "s": "run",
+      "k": "萃取卡片",
+      "d": "第 5/9 块 · 已生成 18 张",
+      "t": ""
+    },
+    "summary": {
+      "seconds": "46.8",
+      "cost": "0.31"
+    },
+    "errorLine": {
+      "s": "err",
+      "k": "抓取页面",
+      "d": "HTTP 403 · 页面可能需要登录",
+      "t": "1.4s"
+    },
+    "draftTotal": 34,
+    "drafts": [
+      {
+        "q": "Redis 为什么这么快？",
+        "a": "数据在内存里，命令单线程执行没有锁竞争，再加上 IO 多路复用。",
+        "quote": "单线程只是避免了锁竞争和上下文切换，真正的基础是所有数据都在内存中",
+        "verified": true
+      },
+      {
+        "q": "RDB 和 AOF 有什么区别？生产环境怎么选？",
+        "a": "RDB 是全量快照，AOF 记录写命令，生产常用混合持久化。",
+        "quote": "开启混合持久化后，AOF 重写时会先把当前数据以 RDB 格式写入文件开头",
+        "verified": true
+      },
+      {
+        "q": "缓存穿透、击穿、雪崩分别是什么？",
+        "a": "穿透查不存在的数据，击穿是热点 key 过期，雪崩是大量 key 同时失效。",
+        "quote": "缓存穿透指查询一个缓存和数据库中都不存在的数据",
+        "verified": true
+      },
+      {
+        "q": "Redis Cluster 为什么用 16384 个槽位？",
+        "a": "在心跳包里槽位位图的大小和集群规模之间取的折中。",
+        "quote": "作者选择 16384 是因为心跳包里的槽位位图只占 2KB",
+        "verified": false
+      }
+    ]
+  },
+  "library": [
+    {
+      "deck": "Redis",
+      "items": [
+        {
+          "title": "Redis 高频面试题 30 问",
+          "kind": "web",
+          "cards": 34,
+          "date": "12 月 1 日",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "deck": "计算机网络",
+      "items": [
+        {
+          "title": "TCP 连接管理图解",
+          "kind": "web",
+          "cards": 12,
+          "date": "11 月 28 日",
+          "status": "ready"
+        },
+        {
+          "title": "HTTP/2 与 HTTP/3 对比",
+          "kind": "web",
+          "cards": 16,
+          "date": "11 月 20 日",
+          "status": "ready"
+        },
+        {
+          "title": "计算机网络：自顶向下方法 第 3 章.pdf",
+          "kind": "pdf",
+          "cards": 24,
+          "date": "11 月 12 日",
+          "status": "ready"
+        }
+      ]
+    },
+    {
+      "deck": "Java 并发",
+      "items": [
+        {
+          "title": "深入理解 JVM 第 3 章.pdf",
+          "kind": "pdf",
+          "date": "12 月 3 日",
+          "status": "running",
+          "progress": 62
+        },
+        {
+          "title": "Java 并发编程面渣逆袭",
+          "kind": "web",
+          "cards": 3,
+          "date": "12 月 3 日",
+          "status": "ready"
+        },
+        {
+          "title": "AQS 源码笔记",
+          "kind": "text",
+          "cards": 47,
+          "date": "11 月 25 日",
+          "status": "review",
+          "pending": 5
+        }
+      ]
+    },
+    {
+      "deck": "React",
+      "items": [
+        {
+          "title": "React Fiber 架构解析",
+          "kind": "web",
+          "cards": 28,
+          "date": "11 月 18 日",
+          "status": "ready"
+        }
+      ]
+    }
+  ],
+  "lesson": {
+    "deck": "Java 并发",
+    "title": "Java 并发编程面渣逆袭",
+    "origin": "blog.example.dev/java-concurrency-60",
+    "materialType": "面试题集",
+    "date": "12 月 3 日",
+    "summary": [
+      "资料按面试题组织，覆盖线程、锁、线程池和 AQS。",
+      "回答要落到实现细节：状态、队列、超时和拒绝策略。",
+      "先掌握线程池与 AQS，再补并发容器和内存模型。"
+    ],
+    "mastery": {
+      "mastered": 1,
+      "learning": 1,
+      "new": 1,
+      "total": 3
+    },
+    "sections": [
+      {
+        "id": "s1",
+        "title": "资料信息",
+        "count": 1,
+        "card": "java-meta"
+      },
+      {
+        "id": "s2",
+        "title": "线程池",
+        "count": 1,
+        "card": "thread-pool"
+      },
+      {
+        "id": "s3",
+        "title": "AQS",
+        "count": 1,
+        "card": "aqs"
+      }
+    ]
+  },
+  "cards": {
+    "java-meta": {
+      "deck": "Java 并发",
+      "sec": "资料信息",
+      "q": "这份 Java 并发编程面渣逆袭资料的篇幅和题量是多少？",
+      "diff": 1,
+      "mastery": 0,
+      "one": "资料约 3 万字、60 道题，分 12 个章节。",
+      "pts": [
+        "约 3 万字",
+        "60 道题",
+        "12 个章节"
+      ],
+      "deep": "这是资料元信息，不是知识点；不应做成复习卡。",
+      "fu": [],
+      "src": {
+        "where": "第 1 节「资料概览」",
+        "before": "",
+        "quote": "这份资料共 60 道题，约 3 万字",
+        "after": "。"
+      }
+    },
+    "thread-pool": {
+      "deck": "Java 并发",
+      "sec": "线程池",
+      "q": "线程池的核心参数有哪些？",
+      "diff": 2,
+      "mastery": 1,
+      "one": "核心线程数、最大线程数、空闲存活时间、工作队列和拒绝策略共同决定线程池的行为。",
+      "pts": [
+        "核心线程数与最大线程数",
+        "空闲存活时间与时间单位",
+        "工作队列",
+        "拒绝策略"
+      ],
+      "deep": "任务先进入核心线程，满了进队列；队列满了再扩到最大线程，最后执行拒绝策略。",
+      "fu": [
+        "线程池大小怎么定？"
+      ],
+      "src": {
+        "where": "第 2 节「线程池」",
+        "before": "",
+        "quote": "线程池的行为由核心线程数、最大线程数、工作队列和拒绝策略共同决定",
+        "after": "。"
+      }
+    },
+    "aqs": {
+      "deck": "Java 并发",
+      "sec": "AQS",
+      "q": "AQS 的独占锁是怎么实现的？",
+      "diff": 2,
+      "mastery": 2,
+      "one": "AQS 用一个 state 表示锁状态，加锁失败的线程进入 CLH 队列等待，释放时唤醒后继节点。",
+      "pts": [
+        "state 表示同步状态",
+        "失败线程进入 CLH 队列",
+        "释放时唤醒后继节点"
+      ],
+      "deep": "独占模式使用 acquire/release；公平锁与非公平锁的差别在入队前是否先尝试抢锁。",
+      "fu": [],
+      "src": {
+        "where": "第 3 节「AQS」",
+        "before": "",
+        "quote": "AQS 用一个 state 表示同步状态，加锁失败的线程进入 CLH 队列等待",
+        "after": "。"
+      }
+    }
+  },
+  "review": {
+    "card": "rdb-aof",
+    "index": 7,
+    "total": 23,
+    "mine": "RDB 是快照，AOF 是日志，混合持久化两者都用",
+    "intervals": [
+      "10 分钟",
+      "1 天",
+      "3 天",
+      "8 天"
+    ],
+    "done": {
+      "count": 23,
+      "good": 18,
+      "tomorrow": 18
+    },
+    "nextDue": 18
+  },
+  "move": {
+    "source": "React Fiber 架构解析",
+    "from": "React",
+    "to": "Redis"
+  }
+}

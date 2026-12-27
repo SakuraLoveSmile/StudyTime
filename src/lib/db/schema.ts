@@ -81,6 +81,9 @@ export const runs = sqliteTable('runs', {
   startedAt: text('started_at').notNull(),
   finishedAt: text('finished_at'),
   status: text('status', { enum: ['running', 'done', 'failed'] }).notNull(),
+  kind: text('kind', { enum: ['import', 'browser'] }).notNull().default('import'),
+  /** P1-06: set atomically when the one browser attempt of this failed import starts. */
+  browserAttemptedAt: text('browser_attempted_at'),
   log: text('log', { mode: 'json' }).$type<LogLine[]>().notNull().default([]),
   seconds: real('seconds'),
   costUsd: real('cost_usd'),
@@ -135,6 +138,8 @@ export const cards = sqliteTable(
     createdAt: text('created_at').notNull(),
     editedAt: text('edited_at'),
     followupKey: text('followup_key'),
+    pausedAt: text('paused_at'),
+    deletedAt: text('deleted_at'),
     adoptedAt: text('adopted_at'),
     due: text('due'),
     stability: real('stability'),
@@ -151,9 +156,30 @@ export const cards = sqliteTable(
     index('cards_source_status_idx').on(table.sourceId, table.status),
     index('cards_status_due_idx').on(table.status, table.due),
     uniqueIndex('cards_followup_key_idx').on(table.sourceId, table.followupKey)
-      .where(sql`${table.followupKey} is not null and ${table.status} <> 'discarded'`),
+      .where(sql`${table.followupKey} is not null and ${table.status} <> 'discarded' and ${table.deletedAt} is null`),
   ],
 );
+
+export const settings = sqliteTable('settings', {
+  id: integer('id').primaryKey(),
+  theme: text('theme', { enum: ['system', 'light', 'dark'] }).notNull().default('system'),
+  fontScale: real('font_scale').notNull().default(1),
+  dailyNewLimit: integer('daily_new_limit').notNull().default(20),
+  maxIntervalDays: integer('max_interval_days').notNull().default(365),
+  modelId: text('model_id'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** At most one active review queue per browser; keys are digests of opaque cookies. */
+export const reviewSessions = sqliteTable('review_sessions', {
+  browserDigest: text('browser_digest').primaryKey(),
+  sessionId: text('session_id').notNull(),
+  day: text('day').notNull(),
+  queue: text('queue', { mode: 'json' }).$type<string[]>().notNull(),
+  cursor: integer('cursor').notNull(),
+  revision: integer('revision').notNull(),
+  firstRatings: text('first_ratings', { mode: 'json' }).$type<[string, number][]>().notNull(),
+});
 
 export const reviews = sqliteTable(
   'reviews',
@@ -182,3 +208,4 @@ export type SourceSection = typeof sourceSections.$inferSelect;
 export type Run = typeof runs.$inferSelect;
 export type LessonSection = typeof lessonSections.$inferSelect;
 export type Card = typeof cards.$inferSelect;
+export type SettingsRow = typeof settings.$inferSelect;

@@ -4,14 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { t } from '@/copy/zh-CN';
 import { openDatabase, type Db } from '@/lib/db/client';
-import { cards, sources } from '@/lib/db/schema';
+import { cards, reviews, sources } from '@/lib/db/schema';
 import { seedEmptyDatabase } from '../../../scripts/seed';
+import { deleteSource, moveSource, setCardPaused, softDeleteCard, updateSettings } from '@/lib/db/repo';
 import {
   getDue,
   getLessonView,
   getLibraryView,
   getReviewQueue,
+  getSettingsView,
   getShellView,
   getTodayView,
 } from './live';
@@ -113,4 +116,162 @@ describe('live view adapters', () => {
     db.update(cards).set({ due: new Date(2026, 11, 20, 9).toISOString() }).where(eq(cards.id, queued.id)).run();
     expect(getReviewQueue(now, db).queue.map((card) => card.id)).not.toContain(queued.id);
   });
+
+  it('P1-04 injects dailyNewLimit into today counts, due and review queue', () => {
+    expect(getTodayView(now, db)).toMatchObject({ due: 23, newToday: 5 });
+    const sourceId = db.select().from(sources).all()[0]!.id;
+    const nowIso = now.toISOString();
+    db.insert(cards).values(Array.from({ length: 25 }, (_, i) => ({
+      id: `extra-new-${i}`,
+      sourceId,
+      idx: 100 + i,
+      q: `q${i}`,
+      one: `a${i}`,
+      pts: [],
+      deep: '',
+      followups: [],
+      difficulty: 1,
+      kind: 'qa' as const,
+      quote: `q${i}`,
+      quoteVerified: true,
+      whereKind: 'section' as const,
+      whereN: 1,
+      whereTitle: '基础',
+      status: 'adopted' as const,
+      createdAt: nowIso,
+      due: nowIso,
+      stability: 0,
+      scheduledDays: 0,
+      learningSteps: 0,
+      reps: 0,
+      state: 0,
+    }))).run();
+    expect(getTodayView(now, db)).toMatchObject({ due: 38, newToday: 20, forecast: [38, 18, 8, 8, 6, 6, 5] });
+    updateSettings({ dailyNewLimit: 30 }, db);
+    expect(getTodayView(now, db)).toMatchObject({ due: 48, newToday: 30, forecast: [48, 18, 8, 8, 6, 6, 5] });
+    expect(getDue(now, db)).toBe(48);
+    expect(getReviewQueue(now, db).queue).toHaveLength(48);
+    updateSettings({ dailyNewLimit: 5 }, db);
+    expect(getTodayView(now, db)).toMatchObject({ due: 23, newToday: 5 });
+  });
+
+  it('P1-04 getSettingsView exposes production defaults, today counts and model env fallback', () => {
+    const savedModel = process.env.SHIXI_MODEL;
+    try {
+      delete process.env.SHIXI_MODEL;
+      let view = getSettingsView(now, db);
+      expect(view).toMatchObject({
+        theme: 'system',
+        fontScale: 1,
+        dailyNewLimit: 20,
+        dailyNewDraft: '20',
+        dailyNewError: '',
+        maxIntervalDays: 365,
+        modelId: 'group/token-plan',
+        modelDraft: 'group/token-plan',
+        modelFetch: 'idle',
+        modelHintKind: 'idle',
+        modelHintError: '',
+        status: '',
+        statusText: t('settings.status.idle'),
+        feedbackText: '',
+        today: { due: 23, reviewDue: 18, learnedNewToday: 0, eligibleNew: 5 },
+      });
+      expect(view.modelOptions).toEqual(['group/token-plan', 'auto/qwen4-max']);
+      expect(view.presets).toEqual(['group/token-plan', 'auto/qwen4-max']);
+
+      process.env.SHIXI_MODEL = 'auto/qwen4-max';
+      view = getSettingsView(now, db);
+      expect(view.modelId).toBe('auto/qwen4-max');
+      expect(view.modelDraft).toBe('auto/qwen4-max');
+
+      updateSettings({
+        theme: 'dark', fontScale: 1.25, dailyNewLimit: 30, maxIntervalDays: 120, modelId: 'custom/model',
+      }, db);
+      view = getSettingsView(now, db);
+      expect(view).toMatchObject({
+        theme: 'dark',
+        fontScale: 1.25,
+        dailyNewLimit: 30,
+        dailyNewDraft: '30',
+        maxIntervalDays: 120,
+        modelId: 'custom/model',
+        modelDraft: 'custom/model',
+        today: { due: 23, reviewDue: 18, learnedNewToday: 0, eligibleNew: 5 },
+      });
+    } finally {
+      if (savedModel === undefined) delete process.env.SHIXI_MODEL;
+      else process.env.SHIXI_MODEL = savedModel;
+    }
+  });
+
+  it('P1-04 changing maxIntervalDays never rewrites historical card schedule fields', () => {
+    const before = db.select().from(cards).all()
+      .map(({ id, due, scheduledDays, learningSteps }) => ({ id, due, scheduledDays, learningSteps }));
+    updateSettings({ maxIntervalDays: 120 }, db);
+    const after = db.select().from(cards).all()
+      .map(({ id, due, scheduledDays, learningSteps }) => ({ id, due, scheduledDays, learningSteps }));
+    expect(after).toEqual(before);
+  });
+});
+
+
+it('pauses a card out of due/forecast/queue while keeping lesson, source and mastery counts', () => {
+  const before = getTodayView(now, db);
+  const queued = getReviewQueue(now, db).queue[0]!;
+  const sourceId = queued.sourceId;
+  const lessonBefore = getLessonView(sourceId, 'read', db)!;
+  const sourceBefore = getLibraryView(db).groups.flatMap((group) => group.sources).find((source) => source.id === sourceId)!;
+  const cardBefore = db.select().from(cards).where(eq(cards.id, queued.id)).get()!;
+
+  expect(setCardPaused(queued.id, true, db)?.pausedAt).toBeTruthy();
+  const after = getTodayView(now, db);
+  expect(after.due).toBe(before.due - 1);
+  expect(after.forecast[0]).toBe(before.forecast[0] - 1);
+  expect(getReviewQueue(now, db).queue.map((card) => card.id)).not.toContain(queued.id);
+  const lessonAfter = getLessonView(sourceId, 'read', db)!;
+  expect(lessonAfter.sections.flatMap((section) => section.cards).find((card) => card.id === queued.id)?.paused).toBe(true);
+  expect(lessonAfter.mastery).toEqual(lessonBefore.mastery);
+  const sourceAfter = getLibraryView(db).groups.flatMap((group) => group.sources).find((source) => source.id === sourceId)!;
+  expect(sourceAfter.cards).toBe(sourceBefore.cards);
+
+  setCardPaused(queued.id, false, db);
+  expect(getTodayView(now, db).due).toBe(before.due);
+  expect(cardBefore.id).toBe(queued.id);
+});
+
+it('soft-deletes a card from lesson, counts and queue while keeping the review rows', () => {
+  const source = db.select().from(sources).where(eq(sources.title, 'Redis 高频面试题 30 问')).get()!;
+  const lessonBefore = getLessonView(source.id, 'read', db)!;
+  const target = lessonBefore.sections[0]!.cards[0]!;
+  db.insert(reviews).values({ id: 'review-hidden', cardId: target.id, rating: 3, reviewedAt: now.toISOString() }).run();
+  const todayBefore = getTodayView(now, db);
+
+  expect(softDeleteCard(source.id, target.id, db)?.deletedAt).toBeTruthy();
+  const lessonAfter = getLessonView(source.id, 'read', db)!;
+  expect(lessonAfter.sections.flatMap((section) => section.cards).map((card) => card.id)).not.toContain(target.id);
+  expect(lessonAfter.mastery.total).toBe(lessonBefore.mastery.total - 1);
+  const sourceAfter = getLibraryView(db).groups.flatMap((group) => group.sources).find((row) => row.id === source.id)!;
+  expect(sourceAfter.cards).toBe(lessonBefore.mastery.total - 1);
+  expect(db.select().from(reviews).all().some((review) => review.id === 'review-hidden')).toBe(true);
+  expect(getTodayView(now, db).due).toBeLessThanOrEqual(todayBefore.due);
+});
+
+it('moves a source into another deck and hides a deck after its last source is deleted', () => {
+  const react = db.select().from(sources).where(eq(sources.title, 'React 状态管理清单')).get()!;
+  const redisDeck = db.select().from(sources).where(eq(sources.title, 'Redis 高频面试题 30 问')).get()!;
+  moveSource(react.id, redisDeck.deckId!, db);
+  const moved = getLibraryView(db);
+  expect(moved.groups.find((group) => group.deck.name === 'React')).toBeUndefined();
+  // B-MG-08/B-MG-13: the empty theme keeps its record and is still a move target, in creation order.
+  expect(moved.decks.map((deck) => deck.name)).toEqual(['Redis', '计算机网络', 'Java 并发', 'React']);
+  expect(moved.decks.find((deck) => deck.name === 'React')).toMatchObject({ cards: 0, mastery: 0 });
+  expect(moved.groups.find((group) => group.deck.name === 'Redis')!.sources.map((row) => row.title))
+    .toEqual(['Redis 高频面试题 30 问', 'React 状态管理清单']);
+
+  deleteSource(react.id, db);
+  const after = getLibraryView(db);
+  expect(after.sourceCount).toBe(6);
+  expect(after.groups.find((group) => group.deck.name === 'React')).toBeUndefined();
+  expect(getTodayView(now, db).decks.find((deck) => deck.name === 'React')).toMatchObject({ cards: 0, mastery: 0 });
 });

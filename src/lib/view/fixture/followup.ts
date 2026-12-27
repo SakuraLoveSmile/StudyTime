@@ -35,6 +35,8 @@ function cardView(id: CardId, sectionIdx: number, states?: FollowupChipView[]): 
     deep: card.deep,
     followups: [...card.fu],
     ...(states ? { followupStates: states } : {}),
+    status: 'adopted',
+    paused: false,
     difficulty: card.diff as CardView['difficulty'],
     level: card.mastery as CardView['level'],
     where: { kind: 'section', n: sectionIdx, title: card.sec },
@@ -167,5 +169,5 @@ export function followupLibraryFixture(): LibraryView {
       progress: 'progress' in item ? item.progress : undefined,
     })),
   }));
-  return { groups, sourceCount: groups.reduce((sum, group) => sum + group.sources.length, 0) };
+  return { decks: raw.decks.map((deck) => deckSummary(deck.name)), groups, sourceCount: groups.reduce((sum, group) => sum + group.sources.length, 0) };
 }

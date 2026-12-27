@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { fixtureView } from '@/lib/view/fixture';
-import { cleanQuoteText, difficultyDots, lessonCrumb, lessonSource, quoteLink, quoteParts, quoteMeta, sourceButtonText, whereText } from './lesson';
+import { cleanQuoteText, difficultyDots, lessonCrumb, lessonSource, pdfLocation, quoteLink, quoteParts, quoteMeta, safePreviewTitle, sourceButtonText, whereText } from './lesson';
 
 const view = fixtureView('lesson-read').lesson!;
 const card = view.sections[0].cards[0];
@@ -14,6 +14,9 @@ it('S-18 S-19 derives lesson origins, badges and source labels', () => {
   expect(difficultyDots(view.sections[2].cards[0].difficulty)).toBe('●●○');
   expect(sourceButtonText(card, false)).toBe('查看原文 · 第 1 节「Redis 基础」');
   expect(sourceButtonText(card, true)).toBe('收起原文');
+  expect(sourceButtonText(card, false, true)).toBe('查看原文');
+  expect(pdfLocation({ ...card, pdfPageLocation: { kind: 'unknown' } })).toEqual({ kind: 'unknown' });
+  expect(pdfLocation(card)).toEqual({ kind: 'unknown' });
   expect(whereText({ kind: 'page', page: 9 })).toBe('第 9 页');
 });
 it('S-21 limits context to 60 code points and complete sentence boundaries', () => {
@@ -30,7 +33,7 @@ it('B-17 links verified quotes, plain web sources and local PDF pages', () => {
   expect(quoteLink(view, unverified)?.href).toBe(view.url);
   expect(quoteMeta(unverified)).toContain('引用未通过校验');
   expect(quoteLink({ ...view, kind: 'text' }, card)).toBeUndefined();
-  expect(quoteLink({ ...view, sourceId: 'a/b', kind: 'pdf' }, { ...card, where: { kind: 'page', page: 2 } })).toEqual({ href: '/files/a%2Fb.pdf#page=2', label: '在 PDF 中打开第 2 页' });
+  expect(quoteLink({ ...view, sourceId: 'a/b', kind: 'pdf' }, { ...card, where: { kind: 'page', page: 2 } })).toBeUndefined();
 });
 it('S-21 renders source quotes as plain text and hides heading-only after', () => {
   const bad = {
@@ -61,4 +64,19 @@ it('S-21 removes block quotes, code fences, underscores and duplicate section ti
   expect(cleanQuoteText('_强调_ 和 __重点__，保留 _build_config.yml 与 ANDROID_'))
     .toBe('强调 和 重点，保留 _build_config.yml 与 ANDROID_');
   expect(cleanQuoteText('\\*字面星号\\* 和 _强调_')).toBe('*字面星号* 和 强调');
+});
+
+
+it('P1-08 safePreviewTitle picks only safe trimmed lesson titles (SPEC §5.1, B-07)', () => {
+  expect(safePreviewTitle('  深入理解 JVM 第 3 章.pdf  ')).toBe('深入理解 JVM 第 3 章.pdf');
+  expect(safePreviewTitle('')).toBe('PDF 预览');
+  expect(safePreviewTitle('   ')).toBe('PDF 预览');
+  expect(safePreviewTitle('59dd2586-2d71-48e6-9355-d8cd017e2777.pdf')).toBe('PDF 预览');
+  expect(safePreviewTitle('59DD2586-2D71-48E6-9355-D8CD017E2777')).toBe('PDF 预览');
+  expect(safePreviewTitle('notes/secret.pdf')).toBe('PDF 预览');
+  expect(safePreviewTitle('notes\\secret.pdf')).toBe('PDF 预览');
+  expect(safePreviewTitle('bad\u0000name')).toBe('PDF 预览');
+  expect(safePreviewTitle('bad\u202Ename')).toBe('PDF 预览');
+  expect(safePreviewTitle('a &amp; b')).toBe('a &amp; b');
+  expect(safePreviewTitle('<b>标题</b>')).toBe('PDF 预览');
 });

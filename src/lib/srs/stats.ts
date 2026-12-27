@@ -63,7 +63,12 @@ export function newCardsFirstRatedToday(reviews: StatsReview[], now: Date): numb
 }
 
 /** SPEC §5.2: reviewDue + newToday, and §5.15's dueTomorrow. */
-export function dueCounts(cards: StatsCard[], reviews: StatsReview[], now: Date): DueCounts {
+export function dueCounts(
+  cards: StatsCard[],
+  reviews: StatsReview[],
+  now: Date = new Date(),
+  dailyNewLimit = NEW_CARDS_PER_DAY,
+): DueCounts {
   const start = localDayStart(now);
   const end = addDays(start, 1);
   const tomorrowEnd = addDays(start, 2);
@@ -80,15 +85,20 @@ export function dueCounts(cards: StatsCard[], reviews: StatsReview[], now: Date)
     if (state === 0) newAvailable += 1;
     if (inRange(card.due, end, tomorrowEnd)) dueTomorrow += 1;
   }
-  const remaining = Math.max(0, NEW_CARDS_PER_DAY - newCardsFirstRatedToday(reviews, now));
+  const remaining = Math.max(0, dailyNewLimit - newCardsFirstRatedToday(reviews, now));
   const newToday = Math.min(remaining, newAvailable);
   return { reviewDue, newToday, due: reviewDue + newToday, dueTomorrow };
 }
 
 /** SPEC §5.5: column 0 is due, columns 1–6 are the next six local days. */
-export function forecastCounts(cards: StatsCard[], reviews: StatsReview[], now: Date): number[] {
+export function forecastCounts(
+  cards: StatsCard[],
+  reviews: StatsReview[],
+  now: Date,
+  dailyNewLimit = NEW_CARDS_PER_DAY,
+): number[] {
   const start = localDayStart(now);
-  const counts = [dueCounts(cards, reviews, now).due];
+  const counts = [dueCounts(cards, reviews, now, dailyNewLimit).due];
   for (let offset = 1; offset <= 6; offset += 1) {
     const from = addDays(start, offset);
     const to = addDays(start, offset + 1);
