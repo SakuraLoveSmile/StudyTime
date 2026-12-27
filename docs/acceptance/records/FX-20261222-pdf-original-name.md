@@ -1,6 +1,6 @@
 # FX20261222 导入 PDF 保留原来的文件名
 
-- 当前状态：实现中（独立评审通过，待提交并同步 main）
+- 当前状态：待体验（独立评审通过，已合入 main）
 - 质量通道：最小修复。七条严格条件都没命中：接口形状、数据库结构、依赖、架构都不变，不碰真实数据；模型调用的次数、时机和型号不变，只是标题字段填对了。倾向项命中「跨多个模块」，取最小修复的理由：两个模块都只是改读同一行里已有的 `title`，职责和接口不变
 - 计划档：完整档（要改 `src/lib/distill` 和 `src/lib/view` 两个模块，不满足轻量档的「单模块」）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261222-fix-fx20261222-pdf-original-name`
@@ -88,6 +88,13 @@ NOT RUN：真实模型（按项目规矩不调用）；Safari 和 Firefox；用�
 
 收口（最小修复·完整档由执行方逐条附证据自核）：次要 1 的修正是记录和哈希命令，不影响已评的代码；次要 2 有异议地保留现状并另立任务。代码未因评审改动，原评审结论继续对应该版本。自核：修正后的记录命令复算仍是 `4c2123f9bd35c14c…`（`git diff e9b2c67 -- src`），工作树 5 个源码改动未变。
 
+## 合入与验证（2026-12-27）
+
+- 提交 `d65f76bbf5744ace98d8c8dd6fd4d7b541f44ca3`（评审通过版本）；随后把 `main` 合入本分支：`3b6360be1568d1b2cf83cc45a211824d191bd3a9`，无冲突。同步后 typecheck、lint 退出 0，受影响的两个测试文件 18/18 通过。
+- 合入 main：合并提交 `ab6d7ddd2ed19070f0b198893f55674eb38b2846`（父 `5b94a3b` + `3b6360b`）。
+- 整批门禁（main `ab6d7dd`，Node 24.21.0，临时 `SHIXI_DB`，`SHIXI_FAKE_MODEL=1`，`SHIXI_MODEL=` 置空）：typecheck 0、lint 0、test 86 文件 661 条通过、build 0、e2e 201 通过（1.2m）。环境说明：主检出 `.env.local` 设置了 `SHIXI_MODEL`，不置空时 e2e 有 2 条 settings 断言按环境值失败（199 passed / 2 failed），不是代码回归。
+- 清理：本工作树与本地分支已删；被忽略的 `artifacts/fx20261222` 和本工作树 `data/` 已复制到主检出 `artifacts/worktrees/fx20261222/`（未进 git）。
+
 ## 下一步
 
-提交，然后同步最新 `main`（先合 `main` 进来再重跑受影响检查）；合入 `main` 并通过整批门禁后，按流程删除本工作树和本地分支。
+等用户验收；只有用户明确确认后才写「已验收」。

@@ -1,6 +1,6 @@
 # FIX-20261222 截图导出元素清单
 
-- 当前状态：实现中（已完成两轮首评，意见已处理，待两位评审复看受影响部分）
+- 当前状态：待体验（两次独立评审已收口，已合入 main）
 - 质量通道：严格质量。依据：`npm run capture` 默认多写出 `inventory.json`（改 CLI 输出行为），并且新增一段注入页面的脚本、改了截图脚本的保存数据流。
 - 计划档：完整档
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Personal Project/Study-worktrees/capture-inventory`
@@ -73,7 +73,10 @@
 - 评审二号（W13）复审版本 `72e7205`：原 4 条次要意见全部认可，无新重要问题；复核未发现残留 `.tmp`，工作树干净。
 - 评审一号（W12）复审版本 `72e7205`：原 W8 三条均已认可（计划确认已补、readHooks 已改、CLI 自动测试同意另立任务）；但新发现 1 条**重要证据问题**：记录第 52/60 行把两位评审写成各自跑了全量 90 帧/46 键，与事实不符——W8 实际只跑了 `--only app-390.today`（4 帧/2 键）和 `--settings --only app-1280.settings-default`（2 帧/1 键），没有跑全量；全量 90 帧/46 键只由 W9 实际运行。→ **已修**：本记录按评审分别写实际运行，W8 的全量捕获明确记为 NOT RUN；下文和已做验证处不再把 W8 记成全量验证。本次只改记录，未改任何源码。
 - 评审一号本次复验：临时副本、Node 24.21.0、临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1` 下目标测试 13/13、typecheck、改动文件 lint、`--out`/`--copy-to` 双写烟雾通过（4 帧/2 键，`frame=app`、`width=390`）；全量 test/build/e2e 仍为 NOT RUN。
+- 评审一号（W12）最终收口（版本 `05bb51ee0b25d7c51bf9b22cd725113091bd4ca1`）：认可。`72e7205..05bb51e` 只改任务记录，源码和测试不变；重要证据问题已解决，剩余意见清空，无维持项。
+- 合入（2026-12-27）：main 合并提交 `5b94a3b302ac5581d6f3ee86df0d55c62cf88d48`（父 `7848851` + `05bb51e`）。整批门禁在 main 的 `ab6d7dd`（含紧接着合入的 E）上跑：Node 24.21.0、临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1`、`SHIXI_MODEL=` 置空，typecheck 0、lint 0、test 86 文件 661 条通过、build 0、e2e 201 通过（1.2m）。
+- 清理（2026-12-27）：D 的 worktree 与本地分支已删；被忽略的 `artifacts/frames` 已复制到主检出 `artifacts/worktrees/capture-inventory/`（未进 git），`node_modules`、`.next` 等随 worktree 删除。
 
 ## 下一步
 
-把记录修正提交后送评审一号收口；收口后合入 main、跑整批门禁；状态改为待体验，等用户验收。
+等用户验收；只有用户明确确认后才写「已验收」。
