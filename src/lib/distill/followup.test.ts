@@ -140,7 +140,7 @@ describe('P1-02 follow-up generation', () => {
     expect(stored.q).toBe('改过的追问？');
     expect(getImportView(sourceId, db).drafts?.rows[0].followup).toBe(true);
 
-    await adoptDrafts(sourceId, [pending.id]);
+    await adoptDrafts(sourceId, [pending.id], [pending.id]);
     expect(getSource(sourceId, db)?.status).toBe('ready');
     expect(sourceCounts(sourceId, db)).toEqual({ cards: 2, pending: 0 });
     const lesson = getLessonView(sourceId, 'read', db)!;
@@ -269,7 +269,7 @@ it('a soft-deleted follow-up card releases the parent chip and the unique key', 
   const client = fake();
   await executeFollowup(sourceId, parentId, question, { db, client });
   const first = db.select().from(cards).where(and(eq(cards.sourceId, sourceId), eq(cards.status, 'pending'))).get()!;
-  await adoptDrafts(sourceId, [first.id]);
+  await adoptDrafts(sourceId, [first.id], [first.id]);
   expect(getLessonView(sourceId, 'read', db)!.sections.flatMap((section) => section.cards)
     .find((card) => card.id === parentId)!.followupStates?.[0]).toEqual({ state: 'generated' });
 
