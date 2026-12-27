@@ -86,9 +86,9 @@ export function ImportPageClient({ initialView }: { initialView: ImportView }) {
     setNonce(value => value + 1);
   }
 
-  async function adopt(ids: string[]) {
+  async function adopt(ids: string[], listedIds: string[]) {
     if (!view.sourceId) return;
-    const { href } = await adoptDrafts(view.sourceId, ids);
+    const { href } = await adoptDrafts(view.sourceId, ids, listedIds);
     router.push(href);
   }
 

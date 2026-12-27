@@ -18,7 +18,7 @@ export interface ImportScreenProps {
   view: ImportView;
   onStart?: (input: ImportInput, options: ImportOptions) => Promise<void>;
   onRerun?: () => Promise<void>;
-  onAdopt?: (checkedIds: string[]) => Promise<void>;
+  onAdopt?: (checkedIds: string[], listedIds: string[]) => Promise<void>;
   onOpenLesson?: () => void;
   initialEdit?: InitialDraftEdit;
   onValidateQuote?: (quote: string) => Promise<boolean>;
@@ -118,7 +118,7 @@ export function ImportScreen({
       onBrowserRetry={onBrowserRetry ? () => { void browser.invoke(onBrowserRetry); } : undefined} />
     {view.phase === 'review' && view.drafts && view.drafts.total > 0 && (
       <DraftsReview key={view.sourceId} view={view} total={view.drafts.total} pending={adopt.pending}
-        onAdopt={ids => { if (onAdopt) void adopt.invoke(() => onAdopt(ids)); }} onOpenLesson={onOpenLesson}
+        onAdopt={(ids, listed) => { if (onAdopt) void adopt.invoke(() => onAdopt(ids, listed)); }} onOpenLesson={onOpenLesson}
         initialEdit={initialEdit ?? view.edit} onValidateQuote={frameValidate} onSaveDraft={frameSave} onDraftSaved={onDraftSaved} />
     )}
     {view.phase === 'error' && view.error && <ErrorHelp reason={view.error.reason} mode={input.mode} onSwitch={switchToText} />}
