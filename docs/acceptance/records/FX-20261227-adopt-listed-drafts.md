@@ -1,6 +1,6 @@
 # FX-20261227 采纳只处理页面列出过的草稿
 
-- 当前状态：实现中（待独立评审）
+- 当前状态：待合入（独立评审通过，执行方自核收口）
 - 质量通道：最小修复。七条严格条件未命中：只改采纳动作与导入页内部传参，DB 结构/对外 HTTP/CLI/模型/依赖都不变；没有新的模块或数据来源。倾向项「跨多个组件」，取最小修复理由：根因和改法唯一（把页面列出的 id 传进去，只处理交集）。
 - 计划档：完整档（跨 `src/app/actions/drafts.ts`、`src/app/(app)/import/ImportPageClient.tsx`、`src/components/import/ImportScreen.tsx`、`src/components/import/DraftsReview.tsx`）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-adopt-listed`
@@ -26,15 +26,17 @@
 
 ## 验证
 
-- 先写失败测试：`src/app/actions/drafts.test.ts` 的新用例在改前失败（页面打开后插入的待审卡被改为 discarded），改后通过。
-- 改后：`npx vitest run src/app/actions/drafts.test.ts src/components/import/ImportScreen.test.tsx src/app/api/import/route.test.ts src/lib/distill/followup.test.ts` → 4 文件 54 条通过。
+- 先写失败测试（版本 `e5adfe5` 的父提交上，未改实现）：`npx vitest run src/app/actions/drafts.test.ts` 退出 1，5 passed / 1 failed；失败为「expected [...] to deeply equal [...]」多出后来插入的卡（它被错误改成 discarded），日志 `/tmp/shixi-l-red.log`。改后（`e5adfe5`）通过。
+- 改后（`e5adfe5`）：`npx vitest run src/app/actions/drafts.test.ts src/components/import/ImportScreen.test.tsx src/app/api/import/route.test.ts src/lib/distill/followup.test.ts` → 4 文件 54 条通过。
 - `npm run typecheck`、`npm run lint` 退出 0（Node 24.21.0、临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1`）。
 - NOT RUN：整批合入后的全量门禁；独立评审。
 
 ## 独立评审与回应
 
-待做。
+2026-12-27，独立评审三号（W18，版本 `e5adfe5`）：**通过，重要 0 条**，核对通道/档位成立，逻辑与调用方完整，独立复跑 4 文件 54 条 + tsc + 改动文件 eslint 通过。
+- 次要 1：验证记录没写版本、改前失败输出与证据位置。→ **已修**：本节上方的验证已补版本 `e5adfe5`、改前退出码和失败断言、日志位置。
+- 次要 2：只测了 `checkedIds ⊆ listedIds`，没测 checked 里有、listed 里没有的 id 不应被采纳。→ **已修**：新增调用 `adoptDrafts(sourceId, [later.id], [])` 后断言后来那张卡仍 pending、来源仍 review；随后正常采纳，测试通过。均为测试/记录修正，实现未变；按最小修复·完整档由执行方自核，改动只加强证据，不需要复评。
 
 ## 下一步
 
-独立评审 → 回应 → 合入 main（需要时同步 F 的新 `onRerun` 改动）→ 受影响检查。
+合入 main（先同步 F 的新 `onRerun` 改动，解决导入组件的合并冲突）→ 受影响检查。

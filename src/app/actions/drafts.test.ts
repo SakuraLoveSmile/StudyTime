@@ -90,6 +90,10 @@ describe('SPEC B-09/B-24 draft adoption', () => {
     expect(after.find((card) => card.id === later.id)?.status).toBe('pending');
     expect(getSource(sourceId, db)?.status).toBe('review');
 
+    await adoptDrafts(sourceId, [later.id], []);
+    expect(db.select().from(cards).where(eq(cards.id, later.id)).get()?.status).toBe('pending');
+    expect(getSource(sourceId, db)?.status).toBe('review');
+
     await adoptDrafts(sourceId, [later.id], [later.id]);
     expect(getSource(sourceId, db)?.status).toBe('ready');
     expect(db.select().from(cards).where(eq(cards.id, later.id)).get()?.status).toBe('adopted');
