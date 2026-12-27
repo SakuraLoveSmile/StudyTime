@@ -1,6 +1,6 @@
 # FX-20261227 追问生成改为路由处理器
 
-- 当前状态：实现中（两次评审通过，次要意见已处理，待受影响部分复评）
+- 当前状态：实现中（两次独立评审均已收口；等用户证据批准后再合入）
 - 质量通道：严格质量。依据：新增 HTTP 路由（公共接口/架构变动）。
 - 计划档：完整档
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-followup-route`
@@ -33,14 +33,16 @@ B-FU-07：复习页生成追问时不能阻塞显示答案与评分。原来 `sr
 - 实现后（版本 `b5b52b3`）：`npx vitest run src/app/api/followups/route.test.ts src/lib/followup/request.test.ts src/lib/distill/followup.test.ts src/components/answer/followup.test.tsx src/components/review/ReviewSession.test.tsx` → 5 文件 32 条通过（日志 `/tmp/shixi-h-green2.log`）。
 - `npm run typecheck`、`npm run lint` 退出 0。
 - 新增 e2e `B-FU-07 rating is sent while followup generation is still pending`：临时库给复习演示来源补了 `source_texts`/`source_sections`（种子里原来没有原文），点追问芯片后立即点赞评分；首版曾断言 `/api/followups` 响应未达时评分请求已发出；评审三号指出依赖 400ms 假延迟后改为 `page.route` 挂起响应，等评分请求和 2/23 张后放行。定向重跑 **1 passed（980ms）**（日志 `/tmp/shixi-h-e2e6.log`）。
-- NOT RUN：整批合入后的全量 typecheck/test/build/e2e；评审复看。
+- 全量 `npm test`（H 分支，Node 24、临时 SHIXI_DB、SHIXI_FAKE_MODEL=1）：**90 文件 688 条通过**（日志 `/tmp/shixi-h-test-full.log`）。
+- NOT RUN：整批合入后的 typecheck/test/build/e2e 与 main 门禁；评审复看已收口（见下）。
 
 ## 独立评审与回应
 
 - **评审三号 W23（版本 `b5b52b3`）：通过，重要 0 条。** 次要 1 同源/CSRF/Content-Type 校验 → **有意保留本地边界并另立任务**：说明见上「已知安全边界」，与现有 POST 路由一致，非本任务单独补。次要 2 顺序断言依赖 400ms 假延迟可能偶发 → **已修**：e2e 用 `page.route('**/api/followups')` 截住响应，等看到评分请求和进度 2/23 后再放行，断言不依赖机器快慢；重跑定向 e2e 1 passed（980ms）。次要 3 记录没写版本/失败输出/证据 → **已修**：本节与验证段补上首评版本 `b5b52b3`、改前 import 失败、测试/日志位置和本次定向结果。
-- **评审四号 W24（版本 `b5b52b3`）：通过，重要 0 条。** 次要 1 非 2xx 一律映射 network，而坏 body 的 400 是 followed 结构 → **另立任务**：当前唯一调用方总发合法 JSON，坏 body 仅异常调用者；后续让 request 优先采用合法失败 JSON 或区分 4xx。次要 2 同源/Content-Type/body 上限 → 同上「已知安全边界」并另立任务。次要 3 e2e 依赖假延迟 → **已修**（同上）。
+- **评审四号 W24（版本 `b5b52b3`）：通过，重要 0 条。** 次要 1 非 2xx 一律映射 network，而坏 body 的 400 是 failed 结构 → **另立任务**：当前唯一调用方总发合法 JSON，坏 body 仅异常调用者；后续让 request 优先采用合法失败 JSON 或区分 4xx。次要 2 同源/Content-Type/body 上限 → 同上「已知安全边界」并另立任务。次要 3 e2e 依赖假延迟 → **已修**（同上）。
 - 自核：两次评审均无重要意见；本次只改了 e2e 夹具的等待方式与记录（未改运行时源码）。e2e 重跑通过；按流程把新版本送评审复看受影响部分。
+- **复评收口（版本 `2610684`）**：评审三号（W27）认可三条次要，`B-FU-07 --repeat-each=2` 通过（1.1s / 912ms）；评审四号（W28）认可三条次要（非 2xx 映射另立任务；无 Origin/Host 等按已知本地边界另立任务；e2e 时序已修），`B-FU-07` 1 passed（23.8s）。两位评审无新增重要问题、无维持项。
 
 ## 下一步
 
-送两位评审复看 e2e 等待方式与记录；收口后把证据交用户批准，批准后再合入 main、跑整批门禁。
+等用户证据批准；批准后再合入 main、跑整批门禁。
