@@ -393,3 +393,41 @@ test('B-20 an empty queue needs no browser storage and keeps the existing empty 
   await expect(page.getByTestId('rv-empty-import')).toHaveAttribute('href', '/import');
   await expect(page.getByTestId('rv-empty-home')).toHaveAttribute('href', '/');
 });
+test('B-FU-07 rating is sent while followup generation is still pending', async ({ page }) => {
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 1 / 23 张');
+  const firstQuestion = await page.getByTestId('rv-q').innerText();
+  const sourceId = withE2EDb((db) => (
+    db.$client.prepare('select source_id as id from cards where q = ?').get(firstQuestion) as { id: string }
+  ).id);
+  const sourceText = 'Redis 持久化有两种方式。开启混合持久化后，AOF 重写时会先把当前数据以 RDB 格式写入文件开头。';
+  withE2EDb((db) => {
+    db.$client.prepare('insert or replace into source_texts (source_id, text, chars) values (?, ?, ?)')
+      .run(sourceId, sourceText, sourceText.length);
+    db.$client.prepare('insert into source_sections (id, source_id, idx, title, start, end, page_start, page_end) values (?, ?, 1, ?, 0, ?, null, null)')
+      .run('fu-section-1', sourceId, 'Redis 持久化', sourceText.length);
+  });
+  await page.getByTestId('rv-reveal').click();
+  const chip = page.getByTestId('an-fu-chip').first();
+  await expect(chip).toBeVisible();
+  let followupResponded = false;
+  page.on('response', (response) => {
+    if (response.url().endsWith('/api/followups')) followupResponded = true;
+  });
+  const followupResponse = page.waitForResponse((response) => response.url().endsWith('/api/followups'));
+  const ratingRequest = page.waitForRequest((request) => request.method() === 'POST' &&
+    request.url().endsWith('/review') && request.headers()['next-action'] !== undefined);
+  await chip.click();
+  await expect(chip).toHaveAttribute('data-state', 'generating');
+  await page.locator('[data-testid="rv-rate"][data-rating="3"]').click();
+  await ratingRequest;
+  expect(followupResponded).toBe(false);
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 23 张');
+  const answered = await followupResponse;
+  expect(answered.status()).toBe(200);
+  expect(await answered.json()).toEqual({ state: 'added' });
+  const pendingFollowups = () => withE2EDb((db) => (
+    db.$client.prepare("select count(*) as n from cards where followup_key is not null and status = 'pending'").get() as { n: number }
+  ).n);
+  await expect.poll(pendingFollowups).toBe(1);
+});
