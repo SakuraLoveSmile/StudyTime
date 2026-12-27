@@ -1,6 +1,8 @@
 # 时习 agent guide
 
-时习是本机学习工具，基于 Next.js 16 与 SQLite：导入网页或 PDF，经模型提炼成卡片，按 FSRS 复习，并支持 Anki CSV 导出与快照备份。许可证为 PolyForm Noncommercial 1.0.0。
+时习是本机学习工具，基于 Next.js 16 与 SQLite：导入网页或 PDF，经模型提炼成卡片，按固定的艾宾浩斯阶梯复习（`src/lib/srs/scheduler.ts`），并支持 Anki CSV 导出与快照备份。许可证为 PolyForm Noncommercial 1.0.0。
+
+分工：Claude 只改设计包；代码、测试、提交和合入由其他 Harness 做。
 
 <!-- development-workflow:begin v2 -->
 
