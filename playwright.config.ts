@@ -37,7 +37,9 @@ export default defineConfig({
     },
   ],
   projects: [
-    { name: 'e2e', testMatch: ['**/flows/**/*.spec.ts', '**/smoke.spec.ts'], use: { baseURL: `${host}:${portBase}` } },
+    // The flow specs reseed one shared database for every test, so they cannot run in parallel.
+    // Playwright's documented setting for a project with one shared resource is a single worker.
+    { name: 'e2e', testMatch: ['**/flows/**/*.spec.ts', '**/smoke.spec.ts'], workers: 1, use: { baseURL: `${host}:${portBase}` } },
     { name: 'layout', testMatch: '**/layout/**/*.spec.ts', use: { baseURL: `${host}:${portBase + 200}` } },
     { name: 'capture', testMatch: [], use: browserSettings },
   ],

@@ -31,7 +31,7 @@ export function TodayScreen({ view }: { view: TodayView }) {
           {t(content.subtitle.key, content.subtitle.vars)}
         </p>}
       </div>
-      {content.showStart && <Button href="/review" data-testid="td-start">{t('today.start')}</Button>}
+      {content.showStart && <Button href="/review" prefetch={false} data-testid="td-start">{t('today.start')}</Button>}
     </header>
     <div className={styles.columns}><Heatmap view={view} /><Forecast view={view} /></div>
     <div className={styles.columns}><DeckList view={view} /><RecentList view={view} /></div>

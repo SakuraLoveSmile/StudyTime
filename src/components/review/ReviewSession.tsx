@@ -11,6 +11,13 @@ export function ReviewSession(props: ReviewSessionProps & {
 }) {
   const { onGenerateFollowup, ...sessionProps } = props;
   const session = useReviewSession(sessionProps);
+  return <ReviewInteraction {...session} onGenerateFollowup={onGenerateFollowup} />;
+}
+
+/** Shared screen and keyboard interaction for fixture and persisted sessions. */
+export function ReviewInteraction({ onGenerateFollowup, ...session }: ReturnType<typeof useReviewSession> & {
+  onGenerateFollowup?: (sourceId: string, cardId: string, question: string) => Promise<FollowupActionResult>;
+}) {
   const { view, onReveal, onRate } = session;
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
