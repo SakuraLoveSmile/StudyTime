@@ -5,6 +5,7 @@ import { cards, decks, lessonSections, reviews } from '@/lib/db/schema';
 import { t } from '@/copy/zh-CN';
 import { followupKey } from '@/lib/followup/key';
 import { resolveModelId } from '@/lib/distill/model';
+import { repairOrphanedLessonSections } from '@/lib/distill/lesson-links';
 import { MODEL_PRESETS } from '@/lib/settings/schema';
 import type { FollowupChipView } from '@/lib/followup/types';
 import type { Card } from '@/lib/db/schema';
@@ -39,6 +40,7 @@ let started = false;
 function ensureStartup(db: Db): void {
   if (started) return;
   markInterruptedRuns(db);
+  repairOrphanedLessonSections(db);
   started = true;
 }
 
