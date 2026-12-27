@@ -1,6 +1,6 @@
 # FX-20261227 复习结束页不显示「今日」角标
 
-- 当前状态：实现中（待独立评审）
+- 当前状态：待合入（独立评审通过，执行方自核收口）
 - 质量通道：最小修复。七条严格条件未命中：不改 DB/接口/依赖/模型；只是一处界面状态。倾向项命中「跨多个组件」，取最小修复的理由：状态只在 AppShell 与 ReviewScreen 之间，不改数据来源。
 - 计划档：完整档（`src/app/(app)/AppShell.tsx` 与 `src/components/review/ReviewScreen.tsx` 两个组件）
 - 工作树：`/Users/sakurasep/Documents/Code/Project/Project Worktree/personal-study/20261227-fix-fx20261227-review-done-badge`
@@ -31,8 +31,11 @@
 
 ## 独立评审与回应
 
-待做。
+2026-12-27，独立评审二号（W17，版本 `209cab4`）：**通过，重要 0 条**。通道/架构判断成立；独立在临时副本跑 typecheck、eslint、目标 3 文件 13 条、全量单测 87 文件 662 条、next build 均通过；e2e 未跑并如实写在报告里。
+- 次要 1：`useEffect` 在提交后才隐藏，结束页首帧可能闪一下角标（测试只验证稳定态）。→ **另立任务**：这是单帧视觉细节，不改正确性；后续可改 `useLayoutEffect` 并在浏览器实测，未与本次合并捆绑。
+- 次要 2：`ReviewScreen` 反向从 `src/app/(app)/AppShell.tsx` 导入 hook，通用组件依赖 app 布局。→ **另立任务**：无环、build 通过，后续把 context/hook 移到 `src/components/shell/` 中性模块。
+自核（最小修复·完整档由执行方）：原评审代码未改；两条次要均另立任务并有具体方向，无重要意见。未新增验证缺口。
 
 ## 下一步
 
-独立评审 → 合并 main → 整批门禁。
+合入 main → 整批门禁；随后清理本 worktree 与本地分支。
