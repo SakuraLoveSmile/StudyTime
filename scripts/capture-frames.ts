@@ -251,12 +251,23 @@ try {
     ? { channel: 'chrome', args: ['--force-device-scale-factor=2'] }
     : undefined);
   console.log(`Capturing ${targets.length} frames with ${values['chrome-system'] ? 'system Chrome' : 'bundled Chromium'} ${browser.version()}`);
+  let primaryError: unknown;
   try {
     for (const frame of targets) await capture(browser, frame);
-  } finally {
-    await browser.close();
-    await saveInventories();
+  } catch (error) {
+    primaryError = error;
   }
+  try {
+    await browser.close();
+  } catch (error) {
+    primaryError ??= error;
+  }
+  try {
+    await saveInventories();
+  } catch (error) {
+    primaryError ??= error;
+  }
+  if (primaryError) throw primaryError;
   console.log(`Captured ${targets.length} frames in ${((performance.now() - start) / 1000).toFixed(1)}s`);
 } finally {
   stopServer();

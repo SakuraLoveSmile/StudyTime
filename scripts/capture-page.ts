@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -21,9 +21,10 @@ export async function capturePage(page: Page, path: string) {
 const dumpScript = fileURLToPath(new URL('./dump-inventory.js', import.meta.url));
 
 export interface InventoryHooks {
-  root: string;
+  root?: string;
   convention?: 'testid-lower' | 'data-spec' | 'none';
   map?: Record<string, string>;
+  [key: string]: unknown;
 }
 export interface InventoryElement {
   id: string;
@@ -55,15 +56,17 @@ export const defaultHooks: InventoryHooks = { root: '[data-testid="sh-app"]', co
 // A design package that has an inventory/hooks.json states its own hooks.
 export function readHooks(packageDir?: string): InventoryHooks {
   const file = packageDir && join(packageDir, 'inventory/hooks.json');
-  return file && existsSync(file) ? { ...defaultHooks, ...JSON.parse(readFileSync(file, 'utf8')) } : defaultHooks;
+  return file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as InventoryHooks : defaultHooks;
 }
 
 // The dump's own rules: native controls count as the text they show, a row that a scroller cut off is not
 // overflow, and while a dialog locks the page scroll the frame height is the viewport's, like the modal PNG.
 export async function dumpInventory(page: Page, hooks: InventoryHooks, script: string = dumpScript): Promise<InventoryEntry> {
   // The dump refuses such a root too; checking here fails before anything is loaded into the page.
-  const roots = await page.evaluate(selector => document.querySelectorAll(selector).length, hooks.root);
-  if (roots !== 1) throw new Error(`Inventory root ${hooks.root} matches ${roots} elements, not exactly one`);
+  if (hooks.root) {
+    const roots = await page.evaluate(selector => document.querySelectorAll(selector).length, hooks.root);
+    if (roots !== 1) throw new Error(`Inventory root ${hooks.root} matches ${roots} elements, not exactly one`);
+  }
   await page.addScriptTag({ path: script });
   return page.evaluate(h => (window as unknown as DumpWindow).dumpInventory(h), hooks);
 }
@@ -77,6 +80,22 @@ export function mergeInventory(previous: Inventory, entries: Inventory, order: s
 }
 
 export async function saveInventory(file: string, entries: Inventory, order: string[]) {
-  const previous: Inventory = existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : {};
-  await writeFile(file, `${JSON.stringify(mergeInventory(previous, entries, order), null, 1)}\n`);
+  let previous: Inventory = {};
+  if (existsSync(file)) {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, 'utf8'));
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not a JSON object');
+      previous = parsed as Inventory;
+    } catch (error) {
+      throw new Error(`Cannot read existing inventory ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(mergeInventory(previous, entries, order), null, 1)}\n`);
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }

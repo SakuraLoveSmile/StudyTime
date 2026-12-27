@@ -171,7 +171,9 @@ describe('element inventory', () => {
     expect(readHooks(dir)).toEqual(defaultHooks);
     mkdirSync(join(dir, 'inventory'));
     writeFileSync(join(dir, 'inventory/hooks.json'), JSON.stringify({ root: 'main', map: { 'MG-X': '.x' }, noText: ['MG-Y'] }));
-    expect(readHooks(dir)).toEqual({ root: 'main', convention: 'testid-lower', map: { 'MG-X': '.x' }, noText: ['MG-Y'] });
+    expect(readHooks(dir)).toEqual({ root: 'main', map: { 'MG-X': '.x' }, noText: ['MG-Y'] });
+    writeFileSync(join(dir, 'inventory/hooks.json'), JSON.stringify({ noText: ['MG-Y'] }));
+    expect(readHooks(dir)).toEqual({ noText: ['MG-Y'] });
   });
 
   it('replaces the captured entries, keeps the others and orders keys like the manifest', async () => {
@@ -183,6 +185,13 @@ describe('element inventory', () => {
     const saved = JSON.parse(readFileSync(file, 'utf8'));
     expect(Object.keys(saved)).toEqual([...order, 'other.state']);
     expect(Object.values(saved).map(value => (value as InventoryEntry).height)).toEqual([1, 2, 2, 1]);
+  });
+
+  it('refuses to overwrite a damaged inventory file', async () => {
+    const file = join(dir, 'inventory.json');
+    writeFileSync(file, '{not json');
+    await expect(saveInventory(file, {}, [])).rejects.toThrow('Cannot read existing inventory');
+    expect(readFileSync(file, 'utf8')).toBe('{not json');
   });
 });
 
@@ -224,6 +233,12 @@ describe('dumpInventory in Chromium', () => {
     await page.setContent(shell);
     await expect(dumpInventory(page, { root: '[data-testid="frame-root"]' })).rejects.toThrow('matches 0 elements');
     await expect(dumpInventory(page, { root: '[data-testid]' })).rejects.toThrow('matches 3 elements');
+  });
+
+  it('leaves hooks without a root to the script document.body default', async () => {
+    await page.setContent('<body><div data-testid="frame-root" style="width: 200px; height: 100px">x</div></body>');
+    const entry = await dumpInventory(page, {});
+    expect(entry.els.some(el => el.id === 'FRAME-ROOT')).toBe(true);
   });
 
   // The canvas draws a static mock where the app has a native control, showing its current value.
