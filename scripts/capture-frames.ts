@@ -2,13 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
-import { capturePage } from './capture-page';
+import { capturePage, dumpInventory, readHooks, saveInventory, type Inventory } from './capture-page';
 import { encodeBackup, encodeCsv } from '../src/lib/export/format';
 import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Frame } from './frame-matrix';
 
@@ -33,15 +33,13 @@ const copyTo = values['copy-to'] && resolve(values['copy-to']);
 const targets = source.frames.filter(frame => frame.key.startsWith(values.only ?? ''));
 if (!targets.length) throw new Error(`No frame matches ${values.only}`);
 const dumpScript = values['dump-inventory'] && resolve(values['dump-inventory']);
-const inventoryOut = values['inventory-out']
-  ? resolve(values['inventory-out'])
-  : dumpScript ? join(copyTo ?? output, 'inventory.json') : undefined;
-const packageHooks = packageDir && existsSync(join(packageDir, 'inventory/hooks.json'))
-  ? JSON.parse(readFileSync(join(packageDir, 'inventory/hooks.json'), 'utf8')) as Record<string, unknown>
-  : null;
-const inventoryHooks = packageHooks
-  ? { frame: 'app', ...packageHooks }
-  : { root: '[data-testid="sh-app"]', convention: 'testid-lower', frame: 'app' };
+// The element inventory takes one dump per <family>.<state>: geometry does not depend on the theme.
+const hooks = { frame: 'app', ...readHooks(packageDir) };
+const dumped: Inventory = {};
+const inventoryOut = values['inventory-out'] ? resolve(values['inventory-out']) : undefined;
+const inventoryFiles = inventoryOut ? [inventoryOut]
+  : dumpScript ? [join(copyTo ?? output, 'inventory.json')]
+  : [...new Set([output, copyTo ?? output].map(dir => join(dir, 'inventory.json')))];
 const exportPackage = source.manifest.states.includes('backup-busy');
 const exportStates = new Set(['entry', 'backup-busy', 'backup-done', 'backup-fail', 'csv-busy', 'csv-done', 'csv-fail']);
 
@@ -185,21 +183,23 @@ async function capture(browser: Browser, frame: Frame) {
       await capturePage(page, path);
     }
     if (copyTo && copyTo !== output) await copyFile(path, join(copyTo, frame.file));
-    if (dumpScript) {
-      await page.addScriptTag({ path: dumpScript });
-      const entry = await page.evaluate((hooks) => {
-        const dump = (window as typeof window & { dumpInventory?: (value: unknown) => unknown }).dumpInventory;
-        if (!dump) throw new Error('dumpInventory missing');
-        return dump(hooks);
-      }, inventoryHooks);
-      return { [`${frame.family.name}.${frame.state}`]: entry };
-    }
+    dumped[frame.key] ??= await dumpInventory(page, hooks, dumpScript);
   } finally {
     if (routeControl.release) (routeControl.release as () => void)();
     await page.evaluate(() => document.querySelector('[data-testid="sh-app"]')?.removeAttribute('data-frame')).catch(() => {});
     await page.close();
   }
-  return undefined;
+}
+
+// Saved after a failed run too, like the PNGs already written. --copy-to gets the same entries.
+async function saveInventories() {
+  if (!Object.keys(dumped).length) return;
+  const order = [...new Set(source.frames.map(frame => frame.key))];
+  for (const file of inventoryFiles) {
+    await mkdir(resolve(file, '..'), { recursive: true });
+    await saveInventory(file, dumped, order);
+  }
+  console.log(`Saved the element inventory of ${Object.keys(dumped).length} states to ${inventoryFiles.join(', ')}`);
 }
 
 async function ready() {
@@ -251,23 +251,23 @@ try {
     ? { channel: 'chrome', args: ['--force-device-scale-factor=2'] }
     : undefined);
   console.log(`Capturing ${targets.length} frames with ${values['chrome-system'] ? 'system Chrome' : 'bundled Chromium'} ${browser.version()}`);
-  const dumped: Record<string, unknown> = {};
-  if (dumpScript && inventoryOut && existsSync(inventoryOut)) {
-    Object.assign(dumped, JSON.parse(readFileSync(inventoryOut, 'utf8')));
+  let primaryError: unknown;
+  try {
+    for (const frame of targets) await capture(browser, frame);
+  } catch (error) {
+    primaryError = error;
   }
   try {
-    for (const frame of targets) {
-      const entry = await capture(browser, frame);
-      if (entry) Object.assign(dumped, entry);
-    }
-  } finally {
     await browser.close();
+  } catch (error) {
+    primaryError ??= error;
   }
-  if (dumpScript && inventoryOut) {
-    await mkdir(resolve(inventoryOut, '..'), { recursive: true });
-    await writeFile(inventoryOut, JSON.stringify(dumped, null, 1));
-    console.log(`Wrote inventory to ${inventoryOut}`);
+  try {
+    await saveInventories();
+  } catch (error) {
+    primaryError ??= error;
   }
+  if (primaryError) throw primaryError;
   console.log(`Captured ${targets.length} frames in ${((performance.now() - start) / 1000).toFixed(1)}s`);
 } finally {
   stopServer();
