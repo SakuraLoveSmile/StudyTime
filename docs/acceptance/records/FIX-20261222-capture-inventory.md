@@ -49,7 +49,7 @@
 - `npm run typecheck` 退出 0；`npm run lint` 退出 0。
 - `npx vitest run scripts/capture-frames.test.ts`：13 条通过（review 修正后）。
 - 烟雾运行：`SHIXI_PORT_BASE=8800 SHIXI_FAKE_MODEL=1 npx tsx scripts/capture-frames.ts --only app-390.today --out /tmp/shixi-d-capture-out` 退出 0；`Captured 4 frames`、`Saved the element inventory of 2 states`；`inventory.json` 有 2 个键、`frame` 都是 `app`、`width` 都是 390（输出已临时保存，未进仓库）。
-- 评审方的实际运行：两位评审各自在临时副本验证了 typecheck/lint/目标测试、默认写出、`--copy-to` 双写、旧键合并、`--settings`、全量 90 帧/46 键、`frame`/宽度字段与脚本哈希；详见下面的回应。
+- 评审方的实际运行（按评审报告分别记）：评审二号（W9）在临时副本验证了 typecheck/lint/目标测试、默认写出、`--copy-to` 双写、旧键合并、`--settings`、默认全量 90 帧/46 键、`frame`/宽度字段与脚本哈希；评审一号（W8）在临时副本验证了 typecheck、改动文件 lint、目标测试 11 条、`--only app-390.today`（4 帧/2 键）和 `--settings --only app-1280.settings-default`（2 帧/1 键），**没有运行全量 90 帧/46 键（NOT RUN）**。详见下面的回应和复审。
 - NOT RUN（此时）：全量单测、build、e2e 在合入 main 后跑；评审复看未做。
 
 ## 独立评审与回应
@@ -57,17 +57,23 @@
 ### 评审一号（W8，版本 `cf7181b`）：通过，重要 0
 
 - 次要 1：`readHooks()` 包内有 `hooks.json` 时不应强合 `defaultHooks`，会改变 main 原先允许省略 root 的语义。→ **已修**：有文件时原样返回；`dumpInventory` 只在 `root` 存在时检查唯一匹配，缺省交给页面脚本用 `document.body`；单测补了原样读取和无 root 的 dump。
-- 次要 2：补 CLI 层集成测试锁定默认双写、`--copy-to`、失败落盘、旧参数。→ **部分已做 + 其余另立任务**：本次补了 hooks 原样、损坏文件保护、无 root 的常驻单测；完整 CLI 参数矩阵的自动测试另立任务（两位评审已实际跑过默认双写、`--copy-to`、旧键合并、`--settings`、全量捕获）。另：记录已补计划确认与架构变动说明。
+- 次要 2：补 CLI 层集成测试锁定默认双写、`--copy-to`、失败落盘、旧参数。→ **部分已做 + 其余另立任务**：本次补了 hooks 原样、损坏文件保护、无 root 的常驻单测；完整 CLI 参数矩阵的自动测试另立任务（评审二号实际跑过默认双写、`--copy-to`、旧键合并、`--settings`、全量捕获；评审一号只跑了 `--only app-390.today` 和 `--settings --only app-1280.settings-default`，全量捕获 NOT RUN）。另：记录已补计划确认与架构变动说明。
 
 ### 评审二号（W9，版本 `cf7181b`）：通过，重要 0
 
 - 次要 1：`saveInventory` 直接读 JSON 后覆盖写、非原子。→ **已修**：见上，损坏文件明确报错不覆盖，临时文件 + rename 原子替换。
 - 次要 2：`saveInventories` 在 finally 中，关闭抛错会跳过保存、保存抛错会覆盖原错误。→ **已修**：捕获 / close / 保存分别捕获，保留原始错误且三项都尝试。
-- 次要 3：补默认双写、`--inventory-out`、`--dump-inventory`、失败保存的回归测试。→ **另立任务**（同评审一号的次要 2；已有两轮实际运行证据）。
+- 次要 3：补默认双写、`--inventory-out`、`--dump-inventory`、失败保存的回归测试。→ **另立任务**（同评审一号的次要 2；本评审的实际运行证据见上）。
 - 次要 4：记录写「每次捕获后都 dump 一条」不准确，同键只 dump 一次。→ **已修**：改为「每个键首次捕获时 dump 一次」。
 
 两位评审意见均无「重要」意见；以上修正后送两位复看受影响部分。
 
+## 复审与记录修正（2026-12-27）
+
+- 评审二号（W13）复审版本 `72e7205`：原 4 条次要意见全部认可，无新重要问题；复核未发现残留 `.tmp`，工作树干净。
+- 评审一号（W12）复审版本 `72e7205`：原 W8 三条均已认可（计划确认已补、readHooks 已改、CLI 自动测试同意另立任务）；但新发现 1 条**重要证据问题**：记录第 52/60 行把两位评审写成各自跑了全量 90 帧/46 键，与事实不符——W8 实际只跑了 `--only app-390.today`（4 帧/2 键）和 `--settings --only app-1280.settings-default`（2 帧/1 键），没有跑全量；全量 90 帧/46 键只由 W9 实际运行。→ **已修**：本记录按评审分别写实际运行，W8 的全量捕获明确记为 NOT RUN；下文和已做验证处不再把 W8 记成全量验证。本次只改记录，未改任何源码。
+- 评审一号本次复验：临时副本、Node 24.21.0、临时 `SHIXI_DB`、`SHIXI_FAKE_MODEL=1` 下目标测试 13/13、typecheck、改动文件 lint、`--out`/`--copy-to` 双写烟雾通过（4 帧/2 键，`frame=app`、`width=390`）；全量 test/build/e2e 仍为 NOT RUN。
+
 ## 下一步
 
-把本版本送两位评审复看受影响部分；收口后合入 main、跑整批门禁；状态改为待体验，等用户验收。
+把记录修正提交后送评审一号收口；收口后合入 main、跑整批门禁；状态改为待体验，等用户验收。
