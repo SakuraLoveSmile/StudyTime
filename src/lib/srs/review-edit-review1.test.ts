@@ -91,6 +91,14 @@ describe('P2-09 first review defects', () => {
     expect(handleMarkedCard('missing-id', 'deleted', now, db).outcome).toBe('done');
   });
 
+  it('defect1 handleMarkedCard rejects an unknown how without writing', () => {
+    const first = getReviewQueue(now, db).queue[0]!;
+    db.update(cards).set({ markedAt: now.toISOString() }).where(eq(cards.id, first.id)).run();
+    const before = db.$client.prepare('select paused_at, marked_at, deleted_at from cards where id = ?').get(first.id);
+    expect(() => handleMarkedCard(first.id, 'bogus' as never, now, db)).toThrow();
+    expect(db.$client.prepare('select paused_at, marked_at, deleted_at from cards where id = ?').get(first.id)).toEqual(before);
+  });
+
   it('B-FX-55 waiting follow-up keeps generated, paused follow-up stays idle', () => {
     const queue = getReviewQueue(now, db).queue;
     const sourceCard = queue.find((card) => card.followups.length > 0)!;

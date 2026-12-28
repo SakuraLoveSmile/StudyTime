@@ -16,8 +16,10 @@ import { reviewBrowserDigest } from './review-browser';
 import { markReviewStep, openReviewSession, rateReviewStep, undoReviewStep } from './review-resume';
 import { editAdoptedCard, handleMarkedCard } from './card-changes';
 import type { ReviewSessionSnapshot } from './review-session-types';
+import { localDayKey } from './stats';
 
 const a = reviewBrowserDigest('b83ace51-97d7-4d03-af6b-817bf4d64ee1')!;
+const b = reviewBrowserDigest('33e8214f-66ca-4b7a-a03f-72aaad241e7b')!;
 const now = new Date(2026, 11, 19, 14, 20);
 let dir: string;
 let db: Db;
@@ -177,5 +179,111 @@ describe('P2-09 extra behavior assertions', () => {
     expect(searchCards('Reextract own', db).some((hit) => hit.cardId === id)).toBe(true);
     const view = getLessonView(sourceId, 'read', db)!;
     expect(view.sections.at(-1)!.cards.some((card) => card.id === id)).toBe(true);
+  });
+
+  it('B-FX-68 forged today target with row missing, still yesterday, or replaced by today row is refused', () => {
+    const [x] = narrow(1);
+    const initial = active(openReviewSession(a, now, db));
+    const rated = rateReviewStep(a, initial.step, 4, now, db);
+    const before = db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!) as Record<string, unknown>;
+    const reviews = (db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n;
+    const today = localDayKey(now);
+    const nextDayKey = '2026-12-20';
+    const nextDay = new Date(2026, 11, 20, 14, 20);
+    // server row still yesterday (target day says today)
+    expect(undoReviewStep(a, { id: rated.last!.id, day: nextDayKey }, nextDay, db).outcome).toBe('refused');
+    expect(db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!)).toEqual(before);
+    expect((db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n).toBe(reviews);
+    // row was replaced by today's new round with another last step / null
+    expect(undoReviewStep(a, { id: rated.last!.id, day: nextDayKey }, nextDay, db).outcome).toBe('refused');
+    expect(db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!)).toEqual(before);
+    // row missing
+    db.$client.prepare('delete from review_sessions where browser_digest = ?').run(a);
+    expect(undoReviewStep(a, { id: rated.last!.id, day: today }, now, db).outcome).toBe('refused');
+    expect(db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!)).toEqual(before);
+  });
+
+  it('B-FX-68 different id, another browser, server row from another day and future target are refused', () => {
+    const [x] = narrow(2);
+    const bs = active(openReviewSession(b, now, db));
+    const initial = active(openReviewSession(a, now, db));
+    const rated = rateReviewStep(a, initial.step, 4, now, db);
+    const before = db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!) as Record<string, unknown>;
+    const reviews = (db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n;
+    const today = localDayKey(now);
+    expect(undoReviewStep(a, { id: 'other-id', day: today }, now, db).outcome).toBe('refused');
+    const bRated = rateReviewStep(b, bs.step, 4, now, db);
+    expect(undoReviewStep(a, { id: bRated.last!.id, day: today }, now, db).outcome).toBe('refused');
+    const beforeB = db.$client.prepare('select state from cards where id = ?').get(x!);
+    expect(undoReviewStep(a, { id: rated.last!.id, day: '2026-12-21' }, new Date(2026, 11, 21, 14, 20), db).outcome).toBe('refused');
+    expect((db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n).toBe(reviews + 1);
+    expect(beforeB).toBeTruthy();
+    // server row from another day (future relative to now)
+    db.$client.prepare('insert or replace into review_sessions (browser_digest, session_id, day, queue, cursor, revision, first_ratings, last_step) values (?, ?, ?, ?, 0, 0, ?, ?)').run(
+      a, 's-future', '2026-12-20', JSON.stringify([x]), '[]', JSON.stringify({ kind: 'undone', id: rated.last!.id }));
+    expect(undoReviewStep(a, { id: rated.last!.id, day: today }, now, db).outcome).toBe('refused');
+    expect(undoReviewStep(a, { id: rated.last!.id, day: '2026-12-09' }, now, db).outcome).toBe('refused-day');
+    // future target after clock set back
+    expect(undoReviewStep(a, { id: rated.last!.id, day: '2026-12-20' }, now, db).outcome).toBe('refused');
+    expect(db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!)).not.toEqual(before);
+  });
+
+  it('B-FX-68 invalid targets throw and valid current-day targets check later ratings, pauses, deletions and handled marks', () => {
+    const [x] = narrow(1);
+    const initial = active(openReviewSession(a, now, db));
+    const rated = rateReviewStep(a, initial.step, 4, now, db);
+    const today = localDayKey(now);
+    const before = db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!) as Record<string, unknown>;
+    const reviews = (db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n;
+    for (const [id, day] of [['', today], ['abc', '2026-2-3'], ['abc', '2026-02-30'], ['abc', 'today']] as [string, string][]) {
+      expect(() => undoReviewStep(a, { id, day }, now, db)).toThrow();
+    }
+    expect(() => undoReviewStep(a, { id: 'abc' } as never, now, db)).toThrow();
+    expect(db.$client.prepare('select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review from cards where id = ?').get(x!)).toEqual(before);
+    // pause later
+    db.update(cards).set({ pausedAt: now.toISOString() }).where(eq(cards.id, x!)).run();
+    expect(undoReviewStep(a, { id: rated.last!.id, day: today }, now, db).outcome).toBe('refused');
+    expect(getCard(x!, db)?.pausedAt).toBe(now.toISOString());
+    // deleted later
+    db.update(cards).set({ pausedAt: null, deletedAt: now.toISOString() }).where(eq(cards.id, x!)).run();
+    expect(undoReviewStep(a, { id: rated.last!.id, day: today }, now, db).outcome).toBe('refused');
+    expect(getCard(x!, db)?.deletedAt).toBe(now.toISOString());
+    expect((db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n).toBe(reviews);
+  });
+
+  it('B-FX-68 later ratings and handled marks are refused while same-day lost-response retry stays idempotent', () => {
+    const [x, y] = narrow(2);
+    const bs = active(openReviewSession(b, now, db));
+    const initial = active(openReviewSession(a, now, db));
+    const rated = rateReviewStep(a, initial.step, 4, now, db);
+    const today = localDayKey(now);
+    // same-day lost-response retry idempotent
+    const firstUndo = undoReviewStep(a, { id: rated.last!.id, day: today }, now, db);
+    expect(firstUndo.outcome).toBe('undone');
+    const retry = undoReviewStep(a, { id: rated.last!.id, day: today }, now, db);
+    expect(retry.outcome).toBe('undone');
+    expect(retry.snapshot).toEqual(firstUndo.snapshot);
+    const reviewsAfter = (db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n;
+    // later rating by another browser makes an older step stale
+    const ratedAgain = rateReviewStep(a, active(openReviewSession(a, now, db)).step, 3, now, db);
+    const bRated = rateReviewStep(b, bs.step, 4, now, db);
+    // another browser rating same card changes newest review; old target refused
+    expect(undoReviewStep(a, { id: ratedAgain.last!.id, day: today }, now, db).outcome).toBe('refused');
+    expect((db.$client.prepare('select count(*) as n from reviews where card_id = ?').get(x!) as { n: number }).n).toBe(reviewsAfter + 2);
+    expect(bRated.last).toBeTruthy();
+    expect(y).toBeTruthy();
+    // handled mark
+    closeDatabase(db);
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), 'shixi-review-68-mark-'));
+    db = openDatabase(join(dir, 'test.db'));
+    seedDemo(db, now);
+    const [mx] = narrow(1);
+    const mInitial = active(openReviewSession(a, now, db));
+    const marked = markReviewStep(a, mInitial.step, now, db);
+    expect(getCard(mx!, db)?.markedAt).toBeTruthy();
+    handleMarkedCard(mx!, 'back', now, db);
+    expect(undoReviewStep(a, { id: marked.last!.id, day: localDayKey(now) }, now, db).outcome).toBe('refused');
+    expect(getCard(mx!, db)?.markedAt).toBeNull();
   });
 });

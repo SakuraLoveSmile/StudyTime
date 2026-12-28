@@ -36,11 +36,11 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
   // Mount the answer on first open, then keep its tab state through collapses.
   const [state, setState] = useState<'unopened' | 'open' | 'closed'>(initialOpen ? 'open' : 'unopened');
   const [sourceOpen, setSourceOpen] = useState(initialOpen?.source ?? false);
-  const [localPaused, setLocalPaused] = useState({ base: card.paused, value: card.paused });
-  const paused = localPaused.base === card.paused ? localPaused.value : card.paused;
+  const [localPaused, setLocalPaused] = useState<{ card: CardView; value: boolean }>({ card, value: card.paused });
+  const paused = localPaused.card === card ? localPaused.value : card.paused;
   const cardMarked = card.marked === true;
-  const [localMarked, setLocalMarked] = useState({ base: cardMarked, value: cardMarked });
-  const rawMarked = localMarked.base === cardMarked ? localMarked.value : cardMarked;
+  const [localMarked, setLocalMarked] = useState<{ card: CardView; value: boolean }>({ card, value: cardMarked });
+  const rawMarked = localMarked.card === card ? localMarked.value : cardMarked;
   const marked = rawMarked && !paused;
   const router = useRouter();
   const open = state === 'open';
@@ -80,8 +80,8 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
           {!card.own && <button type="button" className={styles.source} aria-expanded={sourceOpen} data-testid="ls-srcbtn"
             data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen, view.kind === 'pdf' && pdfLocation(card).kind !== 'known')}</button>}
           {card.status === 'adopted' && <CardManage card={card} sourceId={view.sourceId} paused={paused}
-            initial={initialManage} onPaused={(next) => { setLocalPaused({ base: card.paused, value: next }); router.refresh(); }}
-            onMarked={(next) => { setLocalMarked({ base: cardMarked, value: next }); router.refresh(); }}
+            initial={initialManage} onPaused={(next) => { setLocalPaused({ card, value: next }); router.refresh(); }}
+            onMarked={(next) => { setLocalMarked({ card, value: next }); router.refresh(); }}
             onDeleted={(cardId) => { onDeleted?.(cardId); router.refresh(); }} />}
         </div>
         {sourceOpen && !card.own && <SourceQuote card={card} view={view} onPreview={onPreview} />}

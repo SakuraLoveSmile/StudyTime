@@ -27,12 +27,17 @@ export class GoneError extends Error {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const HANDLE_HOWS: readonly HandleHow[] = ['back', 'paused', 'deleted'];
+
 export function handleMarkedCard(
   cardId: string,
   how: HandleHow,
   now = new Date(),
   db = getDb(),
 ): HandleOutcome {
+  if (typeof cardId !== 'string' || cardId.trim().length === 0 || !HANDLE_HOWS.includes(how)) {
+    throw new Error('invalid card handle');
+  }
   return db.$client.transaction((): HandleOutcome => {
     const card = getCard(cardId, db);
     if (how === 'deleted') {

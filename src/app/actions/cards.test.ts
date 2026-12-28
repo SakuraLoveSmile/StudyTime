@@ -39,6 +39,20 @@ describe('P2-09 actions contract', () => {
     await expect(undoReviewSession({ id: '', day: 'bad' })).rejects.toThrow('missing review browser');
   });
 
+  it('IF-17 rejects invalid handle arguments without writing', async () => {
+    const db = openDatabase(process.env.SHIXI_DB!);
+    const card = getReviewQueue(new Date(), db).queue[0]!;
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run(new Date().toISOString(), card.id);
+    const before = db.$client.prepare('select marked_at, paused_at, deleted_at from cards where id = ?').get(card.id);
+    closeDatabase(db);
+    expect(await handleCard(card.id, 'bogus' as never)).toEqual({ ok: false });
+    expect(await handleCard('', 'paused')).toEqual({ ok: false });
+    expect(await handleCard('   ', 'deleted')).toEqual({ ok: false });
+    expect(await handleCard(undefined as never, 'paused')).toEqual({ ok: false });
+    const after = openDatabase(process.env.SHIXI_DB!).$client.prepare('select marked_at, paused_at, deleted_at from cards where id = ?').get(card.id);
+    expect(after).toEqual(before);
+  });
+
   it('IF-17 handleCard returns ok/gone shapes and write/edit failures as SaveFailure', async () => {
     const db = openDatabase(process.env.SHIXI_DB!);
     const card = getReviewQueue(new Date(), db).queue[0]!;
