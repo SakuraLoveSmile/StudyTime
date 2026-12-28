@@ -38,7 +38,10 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
   const [sourceOpen, setSourceOpen] = useState(initialOpen?.source ?? false);
   const [localPaused, setLocalPaused] = useState({ base: card.paused, value: card.paused });
   const paused = localPaused.base === card.paused ? localPaused.value : card.paused;
-  const marked = card.marked === true && !paused;
+  const cardMarked = card.marked === true;
+  const [localMarked, setLocalMarked] = useState({ base: cardMarked, value: cardMarked });
+  const rawMarked = localMarked.base === cardMarked ? localMarked.value : cardMarked;
+  const marked = rawMarked && !paused;
   const router = useRouter();
   const open = state === 'open';
   const isSearch = search !== undefined;
@@ -78,6 +81,7 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
             data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen, view.kind === 'pdf' && pdfLocation(card).kind !== 'known')}</button>}
           {card.status === 'adopted' && <CardManage card={card} sourceId={view.sourceId} paused={paused}
             initial={initialManage} onPaused={(next) => { setLocalPaused({ base: card.paused, value: next }); router.refresh(); }}
+            onMarked={(next) => { setLocalMarked({ base: cardMarked, value: next }); router.refresh(); }}
             onDeleted={(cardId) => { onDeleted?.(cardId); router.refresh(); }} />}
         </div>
         {sourceOpen && !card.own && <SourceQuote card={card} view={view} onPreview={onPreview} />}

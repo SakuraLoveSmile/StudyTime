@@ -11,6 +11,7 @@ import { validateDraftQuote } from '@/app/actions/drafts';
 import { t } from '@/copy/zh-CN';
 import { SaveRefused } from '@/lib/derive/draft-edit';
 import { markedTitle, reviewSource, saidText } from '@/lib/derive/review';
+import { formatInt } from '@/lib/format/number';
 import type {
   CardView,
   DraftEditValues,
@@ -122,7 +123,8 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
     onHandled?.(cardId, nextDue);
     speak(saidText(state));
     noteChange();
-    setFocusTarget(next[index]?.id ?? 'clear');
+    const fallback = next[index]?.id ?? next[index - 1]?.id;
+    setFocusTarget(fallback ?? 'clear');
   }
 
   async function act(cardId: string, how: 'back' | 'paused') {
@@ -188,6 +190,8 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
 
   const handleCapture = (event: React.MouseEvent) => {
     if (!own) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, select')) return;
     if (dropClick(ownClock, event.detail, false)) {
       event.preventDefault();
       event.stopPropagation();
@@ -206,7 +210,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
       content = <EmptyBlock data-testid="fx-clear" data-place="page" data-state="handled"
         titleAs="h1" titleTestId="fx-clear-title" titleTabIndex={-1} title={t('marked.clear.title')}
         action={left > 0
-          ? <Button href="/review" prefetch={false} data-testid="fx-clear-go">{t('review.more', { count: String(left) })}</Button>
+          ? <Button href="/review" prefetch={false} data-testid="fx-clear-go">{t('review.more', { count: formatInt(left) })}</Button>
           : <Button href="/" data-testid="fx-clear-home">{t('action.home')}</Button>} />;
     } else {
       content = <EmptyBlock data-testid="fx-clear" data-place="page" data-state="none"

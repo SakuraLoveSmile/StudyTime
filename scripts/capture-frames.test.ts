@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultHooks, dumpInventory, readHooks, saveInventory, type InventoryEntry } from './capture-page';
-import { frames, settingsFrames } from './frame-matrix';
+import {
+  capturePageState, frames, isReviewEditPackage, manifest, reviewEditFrames, reviewEditManifestSnapshot,
+  settingsFrames, REVIEW_EDIT_HOVER_TARGETS, REVIEW_EDIT_MANAGEMENT_MODAL_STATES, REVIEW_EDIT_MANAGEMENT_MENU_STATES,
+} from './frame-matrix';
 
 const expectedInventoryKeys = [
   'app-1280.today', 'app-1280.first-run', 'app-1280.today-edge', 'app-1280.import-link', 'app-1280.import-pdf',
@@ -287,4 +290,30 @@ describe('dumpInventory in Chromium', () => {
     </body>`);
     expect((await dumpInventory(page, defaultHooks)).overflow).toEqual(['wide']);
   });
+});
+
+
+it('expands the P2-09 review-edit matrix to 116 frames and 80 inventory keys', () => {
+  expect(reviewEditManifestSnapshot.states).toHaveLength(34);
+  expect(reviewEditFrames).toHaveLength(116);
+  expect(new Set(reviewEditFrames.map((frame) => frame.key)).size).toBe(80);
+  expect(reviewEditFrames.filter((frame) => frame.family.name === 'app-1280-hover').map((frame) => frame.state))
+    .toEqual(['today-marked', 'today-marked', 'lesson-menu', 'lesson-menu']);
+  expect(reviewEditFrames.filter((frame) => frame.family.name === 'app-390-scale125')).toHaveLength(10);
+  expect(reviewEditFrames.some((frame) => frame.file === 'app-390-scale125.write-gone.dark.png')).toBe(true);
+});
+
+it('recognises the review-edit package and its capture mappings', () => {
+  expect(isReviewEditPackage(reviewEditManifestSnapshot)).toBe(true);
+  expect(isReviewEditPackage(manifest)).toBe(false);
+  expect(capturePageState(reviewEditManifestSnapshot, 'fix-list')).toBe('fx-fix-list');
+  expect(capturePageState(manifest, 'today')).toBe('today');
+  expect(REVIEW_EDIT_HOVER_TARGETS).toEqual({
+    'today-marked': ['[data-testid="fx-notice"]', 'TodayScreen'],
+    'lesson-menu': ['[data-testid="fx-menu-edit"]', 'LessonScreen'],
+  });
+  expect([...REVIEW_EDIT_MANAGEMENT_MODAL_STATES]).toEqual([
+    'fix-delete', 'edit-card', 'edit-missing', 'write-card', 'write-failed', 'write-gone', 'source-delete',
+  ]);
+  expect([...REVIEW_EDIT_MANAGEMENT_MENU_STATES]).toEqual(['lesson-menu', 'lesson-marked']);
 });

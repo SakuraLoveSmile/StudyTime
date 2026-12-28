@@ -10,7 +10,11 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { browserSettings, portBase } from '../playwright.config';
 import { capturePage, dumpInventory, readHooks, saveInventory, type Inventory } from './capture-page';
 import { encodeBackup, encodeCsv } from '../src/lib/export/format';
-import { frames, framesFrom, manifest, settingsFrames, settingsManifest, type Frame } from './frame-matrix';
+import {
+  capturePageState, frames, framesFrom, isReviewEditPackage, manifest, settingsFrames, settingsManifest,
+  REVIEW_EDIT_HOVER_TARGETS, REVIEW_EDIT_MANAGEMENT_MODAL_STATES, REVIEW_EDIT_MANAGEMENT_MENU_STATES,
+  type Frame,
+} from './frame-matrix';
 
 const { values } = parseArgs({ options: {
   only: { type: 'string' }, 'copy-to': { type: 'string' }, package: { type: 'string' }, 'chrome-system': { type: 'boolean' },
@@ -41,22 +45,21 @@ const inventoryFiles = inventoryOut ? [inventoryOut]
   : dumpScript ? [join(copyTo ?? output, 'inventory.json')]
   : [...new Set([output, copyTo ?? output].map(dir => join(dir, 'inventory.json')))];
 const exportPackage = source.manifest.states.includes('backup-busy');
-const reviewEditPackage = source.manifest.states.includes('fix-list');
+const reviewEditPackage = isReviewEditPackage(source.manifest);
 const exportStates = new Set(['entry', 'backup-busy', 'backup-done', 'backup-fail', 'csv-busy', 'csv-done', 'csv-fail']);
 
 const managementModalStates = new Set([
   'lesson-delete-card', 'library-move-source', 'library-rename-deck', 'library-delete-source',
-  'fix-delete', 'edit-card', 'edit-missing', 'write-card', 'write-failed', 'write-gone', 'source-delete',
+  ...REVIEW_EDIT_MANAGEMENT_MODAL_STATES,
 ]);
-const managementMenuStates = new Set(['lesson-card-menu', 'library-source-menu', 'lesson-menu', 'lesson-marked']);
+const managementMenuStates = new Set(['lesson-card-menu', 'library-source-menu', ...REVIEW_EDIT_MANAGEMENT_MENU_STATES]);
 const hoverTargets: Record<string, [selector: string, owner: string]> = {
   today: ['[data-testid="sh-nav-item"][data-target="import"]', 'Shell'],
   library: ['[data-testid="lb-row"]', 'LibraryScreen'],
   results: ['[data-testid="ps-row"]', 'LibraryScreen'],
   'lesson-read': ['[data-testid="ls-card-head"]', 'LessonScreen'],
   'review-answer': ['[data-testid="rv-rate"][data-rating="3"]', 'ReviewScreen'],
-  'today-marked': ['[data-testid="fx-notice"]', 'TodayScreen'],
-  'lesson-menu': ['[data-testid="fx-menu-edit"]', 'LessonScreen'],
+  ...REVIEW_EDIT_HOVER_TARGETS,
 };
 
 async function clearSearchLessonFocus(page: Page) {
@@ -84,7 +87,7 @@ async function capture(browser: Browser, frame: Frame) {
   const routeControl: { release: (() => void) | null } = { release: null };
   try {
     await page.clock.setFixedTime(new Date(2026, 11, 3, 9));
-    const pageState = exportState ? 'settings-default' : reviewEditPackage ? `fx-${frame.state}` : frame.state;
+    const pageState = exportState ? 'settings-default' : capturePageState(source.manifest, frame.state);
     const search = new URLSearchParams({ state: pageState, w: String(width) });
     if (scaleParam !== null) search.set('scale', scaleParam);
     const sourceParam = params.get('source');

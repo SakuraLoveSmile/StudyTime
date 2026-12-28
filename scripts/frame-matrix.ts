@@ -62,6 +62,61 @@ export function expectedFrames(manifest: Manifest): Frame[] {
   return list;
 }
 
+export const REVIEW_EDIT_STATES = [
+  'review-question', 'review-answer', 'review-rated', 'review-undone', 'review-marked',
+  'review-refused', 'review-undo-failed', 'review-mark-failed', 'review-own',
+  'done-marked', 'done-cleared', 'done-plain', 'done-more', 'done-more-failed',
+  'done-empty', 'done-all-marked', 'done-next',
+  'fix-list', 'fix-said', 'fix-delete', 'fix-edge', 'fix-cleared', 'fix-empty',
+  'today-marked', 'today-clear',
+  'lesson-menu', 'lesson-marked', 'lesson-own',
+  'edit-card', 'edit-missing', 'write-card', 'write-failed', 'write-gone',
+  'source-delete',
+] as const;
+
+export const reviewEditManifestSnapshot: Manifest = {
+  title: 'Shixi P2-09 review card edit',
+  tier: 'm',
+  canvas: 'canvas/reference.html',
+  dpr: 2,
+  states: [...REVIEW_EDIT_STATES],
+  themes: ['light', 'dark'],
+  families: [
+    { name: 'app-1280', query: 'frame=app&w=1280', width: 1280 },
+    { name: 'app-390', query: 'frame=app&w=390', width: 390, themes: ['light'] },
+    { name: 'app-1280-hover', query: 'frame=app&w=1280&hover=1', width: 1280, states: ['today-marked', 'lesson-menu'] },
+    {
+      name: 'app-390-scale125', query: 'frame=app&w=390&scale=1.25', width: 390, themes: ['dark'],
+      states: ['review-rated', 'review-mark-failed', 'done-marked', 'done-cleared', 'fix-edge', 'today-marked', 'lesson-own', 'edit-missing', 'write-card', 'write-gone'],
+    },
+  ],
+  height: 'full',
+  targetDir: 'frames/target',
+  inventory: 'inventory/inventory.json',
+  fixture: 'fixtures/canvas-data.json',
+};
+
+export const reviewEditFrames: Frame[] = expectedFrames(reviewEditManifestSnapshot);
+
+export const REVIEW_EDIT_HOVER_TARGETS: Record<string, [selector: string, owner: string]> = {
+  'today-marked': ['[data-testid="fx-notice"]', 'TodayScreen'],
+  'lesson-menu': ['[data-testid="fx-menu-edit"]', 'LessonScreen'],
+};
+
+export const REVIEW_EDIT_MANAGEMENT_MODAL_STATES = [
+  'fix-delete', 'edit-card', 'edit-missing', 'write-card', 'write-failed', 'write-gone', 'source-delete',
+] as const;
+
+export const REVIEW_EDIT_MANAGEMENT_MENU_STATES = ['lesson-menu', 'lesson-marked'] as const;
+
+export function isReviewEditPackage(manifest: Manifest): boolean {
+  return manifest.states.includes('fix-list');
+}
+
+export function capturePageState(manifest: Manifest, state: string): string {
+  return isReviewEditPackage(manifest) ? `fx-${state}` : state;
+}
+
 function readManifest(packageDir: string): Manifest {
   const file = join(packageDir, 'frames', 'manifest.js');
   if (!existsSync(file)) throw new Error(`missing ${file}`);

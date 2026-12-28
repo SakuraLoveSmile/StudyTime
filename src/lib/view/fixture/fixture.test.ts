@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { manifest } from '../../../../scripts/frame-matrix';
+import { manifest, reviewEditManifestSnapshot } from '../../../../scripts/frame-matrix';
 import { fixtureView } from './index';
 
 it('adapts each of the 20 frame states and rejects unknown names', () => {
@@ -67,4 +67,22 @@ it('adapts the eight P1-04 settings frames with scale overrides and computed due
   const scaled = fixtureView('settings-default', { scale: 1.25 }).settings!;
   expect(scaled.fontScale).toBe(1.25);
   expect(fixtureView('settings-theme-dark').settings!.theme).toBe('dark');
+});
+
+
+it('adapts the 34 P2-09 review-edit states under the fx- prefix without disturbing base states', () => {
+  expect(reviewEditManifestSnapshot.states).toHaveLength(34);
+  for (const state of reviewEditManifestSnapshot.states) {
+    const frame = fixtureView(`fx-${state}`);
+    expect(frame.shell.screen).toMatch(/^(review|today|lesson|library)$/);
+    expect(frame.waiting ?? frame.review ?? frame.today ?? frame.lesson ?? frame.library).toBeDefined();
+  }
+  expect(fixtureView('fx-review-question').review?.total).toBe(24);
+  expect(fixtureView('fx-fix-edge').waiting?.cards).toHaveLength(12);
+  expect(fixtureView('fx-today-marked').today?.marked).toBe(3);
+  expect(fixtureView('fx-lesson-own').lesson?.sections[1]?.cards.at(-1)?.own).toBe(true);
+  expect(fixtureView('fx-source-delete').library?.groups.flatMap((group) => group.sources).find((source) => source.own)?.own).toBe(1);
+  expect(fixtureView('review-marked').shell.screen).toBe('review');
+  expect(fixtureView('review-question').review?.total).toBe(23);
+  expect(() => fixtureView('fx-not-a-state')).toThrow('Unknown frame state');
 });

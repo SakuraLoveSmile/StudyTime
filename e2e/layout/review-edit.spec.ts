@@ -164,7 +164,7 @@ test('S-FX-18 S-FX-19 S-FX-20 S-FX-21 S-FX-22 S-FX-32 lays out today and lesson 
 test('S-FX-24 S-FX-25 S-FX-26 S-FX-28 lays out dialogs and narrow/scale states', async ({ page }) => {
   await frame(page, 'edit-card');
   await expect(page.getByTestId('ed-dialog')).toHaveAttribute('data-mode', 'edit');
-  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
   await frame(page, 'write-failed');
   await expect(page.getByTestId('ed-save-state')).toBeVisible();
   await frame(page, 'write-gone', 390, 844);
@@ -179,11 +179,14 @@ test('S-FX-24 S-FX-25 S-FX-26 S-FX-28 lays out dialogs and narrow/scale states',
       scrollW: document.documentElement.scrollWidth,
       clientW: document.documentElement.clientWidth,
       kbd: (() => { const el = document.querySelector<HTMLElement>('[data-testid="fx-undo-kbd"]'); return el ? getComputedStyle(el).display : null; })(),
-      mark: (() => { const el = document.querySelector<HTMLElement>('[data-testid="fx-mark"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { h: r.height, lines: el.getClientRects().length }; })(),
+      mark: (() => { const el = document.querySelector<HTMLElement>('[data-testid="fx-mark"]'); if (!el) return null; const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el); return { h: r.height, lines: range.getClientRects().length }; })(),
     }));
     expect(metrics.scrollW).toBeLessThanOrEqual(metrics.clientW);
     if (metrics.kbd) expect(metrics.kbd).toBe('none');
-    if (metrics.mark) expect(metrics.mark.h).toBeLessThan(30);
+    if (metrics.mark) {
+      expect(metrics.mark.h).toBeLessThan(30);
+      expect(metrics.mark.lines).toBe(1);
+    }
   }
   for (const state of SCALE125) {
     await frame(page, state, 390, 844);
@@ -199,31 +202,70 @@ test('S-FX-24 S-FX-25 S-FX-26 S-FX-28 lays out dialogs and narrow/scale states',
   }
 });
 
-test('S-FX-29 gives coarse pointers a larger hit area without moving boxes', async ({ browser, page }) => {
-  await frame(page, 'review-question');
-  const normal = await page.getByTestId('fx-mark').boundingBox();
-  const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const mobile = await touch.newPage();
+test('S-FX-05 focuses titles and row questions without an outline', async ({ page }) => {
+  const checks: [string, string][] = [
+    ['review-question', 'rv-q'], ['done-marked', 'rv-done-title'],
+    ['done-empty', 'rv-empty-title'], ['fix-list', 'fx-row-q'], ['fix-empty', 'fx-clear-title'],
+  ];
+  for (const [state, id] of checks) {
+    await frame(page, state);
+    const target = page.getByTestId(id).first();
+    await target.evaluate((el: HTMLElement) => el.focus());
+    const style = await target.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { style: cs.outlineStyle, width: cs.outlineWidth };
+    });
+    expect(style.style === 'none' || style.width === '0px').toBe(true);
+  }
+});
+
+test('S-FX-29 gives coarse pointers a larger hit area without moving boxes', async ({ browser }) => {
+  const normalCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const touchCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'zh-CN' });
+  const normal = await normalCtx.newPage();
+  const mobile = await touchCtx.newPage();
   try {
-    await mobile.goto('/dev/frames?state=fx-review-question');
     expect(await mobile.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    const coarseBox = await mobile.getByTestId('fx-mark').boundingBox();
-    expect(coarseBox!.width).toBeCloseTo(normal!.width, 0);
-    await mobile.setViewportSize({ width: 1280, height: 800 });
-    await mobile.goto('/dev/frames?state=fx-review-question');
-    const hitTop = await mobile.evaluate(() => {
-      const el = document.querySelector<HTMLElement>('[data-testid="fx-mark"]')!;
-      const r = el.getBoundingClientRect();
-      return document.elementFromPoint(r.left + r.width / 2, r.top - 6)?.closest('[data-testid="fx-mark"]') !== null;
-    });
-    const hitBottom = await mobile.evaluate(() => {
-      const el = document.querySelector<HTMLElement>('[data-testid="fx-mark"]')!;
-      const r = el.getBoundingClientRect();
-      return document.elementFromPoint(r.left + r.width / 2, r.bottom + 6)?.closest('[data-testid="fx-mark"]') !== null;
-    });
-    expect(hitTop || hitBottom).toBe(true);
+    for (const [state, id] of [['review-question', 'fx-mark'], ['review-rated', 'fx-undo'], ['lesson-own', 'fx-write']] as const) {
+      await frame(normal, state, 390, 844);
+      await frame(mobile, state, 390, 844);
+      const normalBox = await normal.getByTestId(id).first().boundingBox();
+      await mobile.getByTestId(id).first().scrollIntoViewIfNeeded();
+      const coarseBox = await mobile.getByTestId(id).first().boundingBox();
+      expect(coarseBox!.x).toBeCloseTo(normalBox!.x, 0);
+      expect(coarseBox!.y).toBeCloseTo(normalBox!.y, 0);
+      expect(coarseBox!.width).toBeCloseTo(normalBox!.width, 0);
+      expect(coarseBox!.height).toBeCloseTo(normalBox!.height, 0);
+      for (const above of [true, false]) {
+        const hit = await mobile.evaluate(({ id, above }) => {
+          const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+          const r = el.getBoundingClientRect();
+          const y = above ? r.top - 6 : r.bottom + 6;
+          return document.elementFromPoint(r.left + r.width / 2, y)?.closest(`[data-testid="${id}"]`) !== null;
+        }, { id, above });
+        expect(hit).toBe(true);
+      }
+    }
+    // tapping the expanded area of fx-write presses the button
+    await frame(mobile, 'lesson-own', 390, 844);
+    const write = mobile.getByTestId('fx-write').first();
+    await write.scrollIntoViewIfNeeded();
+    const box = (await write.boundingBox())!;
+    await mobile.touchscreen.tap(box.x + box.width / 2, box.y - 6);
+    await expect(mobile.getByTestId('ed-dialog')).toBeVisible();
+    await mobile.keyboard.press('Escape');
+    await expect(mobile.getByTestId('ed-dialog')).toHaveCount(0);
+    // a tap on the first card below fx-write still opens that card
+    const firstCard = mobile.locator('[data-testid="ls-card"]').first();
+    await expect(firstCard).toHaveAttribute('data-open', 'false');
+    const head = firstCard.locator('[data-testid="ls-card-head"]');
+    await head.scrollIntoViewIfNeeded();
+    const headBox = (await head.boundingBox())!;
+    await mobile.touchscreen.tap(headBox.x + headBox.width / 2, headBox.y + headBox.height / 2);
+    await expect(firstCard).toHaveAttribute('data-open', 'true');
   } finally {
-    await touch.close();
+    await normalCtx.close();
+    await touchCtx.close();
   }
 });
 

@@ -80,7 +80,7 @@ function snapshot(db: Db, session: Session, view: QueueView, now: Date, showDone
     if (showDone && session.firstRatings.length > 0) {
       // The completion card uses the original all-adopted forecast. The
       // reopened empty state still uses the filtered queue's separate forecast.
-      const allCards = db.select().from(cards).all();
+      const allCards = db.select().from(cards).all().filter((card) => card.markedAt === null);
       const allReviews = db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all();
       const { dueTomorrow } = dueCounts(allCards, allReviews, now, getSettings(db).dailyNewLimit);
       return {

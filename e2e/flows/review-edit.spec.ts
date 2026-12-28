@@ -460,3 +460,143 @@ test('B-FX-60 B-FX-69 works with the network off and does not wait for a follow-
   await expect.poll(() => withE2EDb((db) => (db.$client.prepare("select count(*) as n from cards where followup_key is not null and status = 'pending'").get() as { n: number }).n)).toBe(1);
   expect(requests).toEqual([]);
 });
+
+test('B-FX-22 half-second clock guard covers list, dialog, links and review controls', async ({ page }) => {
+  await page.addInitScript(() => {
+    let now = 1000;
+    Object.defineProperty(window, '__setNow', { value: (value: number) => { now = value; }, configurable: true });
+    Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
+  });
+  const setNow = (value: number) => page.evaluate((v) => (window as unknown as { __setNow: (v: number) => void }).__setNow(v), value);
+  const clickDetail = (selector: string, detail: number, index = 0) => page.locator(selector).nth(index).evaluate((el, d) => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: d }));
+  }, detail);
+
+  // list row buttons and the edit dialog buttons
+  withE2EDb((db) => {
+    const queue = getReviewQueue(new Date(), db).queue;
+    const now = new Date().toISOString();
+    for (const card of queue.slice(0, 3)) db.$client.prepare('update cards set marked_at = ? where id = ?').run(now, card.id);
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '3');
+  await setNow(1100);
+  await clickDetail('[data-testid="fx-row-pause"]', 1);
+  await page.waitForTimeout(100);
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '3');
+  await setNow(2000);
+  await clickDetail('[data-testid="fx-row-edit"]', 1);
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await setNow(2100);
+  await clickDetail('[data-testid="ed-cancel"]', 1);
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await setNow(3000);
+  await clickDetail('[data-testid="ed-cancel"]', 1);
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+
+  // clear link
+  withE2EDb((db) => {
+    seedE2E();
+    const card = getReviewQueue(new Date(), db).queue[0]!;
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run(new Date().toISOString(), card.id);
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '1');
+  await setNow(2000);
+  await clickDetail('[data-testid="fx-row-back"]', 1);
+  await expect(page.getByTestId('fx-clear')).toBeVisible();
+  await setNow(2100);
+  await clickDetail('[data-testid="fx-clear-go"]', 1);
+  await expect(page).toHaveURL('/review/marked');
+  await setNow(3000);
+  await clickDetail('[data-testid="fx-clear-go"]', 1);
+  await expect(page).toHaveURL('/review');
+
+  // review controls: input exemption, mark hold, reveal detail rules, rating and follow-up hold
+  withE2EDb(() => seedE2E());
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-q')).toBeVisible();
+  await setNow(1000);
+  await page.getByTestId('rv-reveal').click();
+  await page.locator('[data-testid="rv-rate"][data-rating="4"]').click();
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 23 张');
+  await setNow(1100);
+  await clickDetail('[data-testid="fx-mark"]', 1);
+  await page.waitForTimeout(100);
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 23 张');
+  await page.getByTestId('rv-input').click();
+  await expect(page.getByTestId('rv-input')).toBeFocused();
+  await clickDetail('[data-testid="rv-reveal"]', 2);
+  await expect(page.getByTestId('rv-card')).toHaveAttribute('data-revealed', 'false');
+  await setNow(2000);
+  await clickDetail('[data-testid="rv-reveal"]', 1);
+  await expect(page.getByTestId('rv-card')).toHaveAttribute('data-revealed', 'true');
+  await setNow(2000);
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(page.getByTestId('fx-step')).toHaveAttribute('data-state', 'undone');
+  await expect(page.getByTestId('rv-rate')).toHaveCount(4);
+  await setNow(2100);
+  let posts = 0;
+  let followupRequests = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.headers()['next-action']) posts += 1;
+    if (request.url().endsWith('/api/followups')) followupRequests += 1;
+  });
+  const postsBefore = posts;
+  await clickDetail('[data-testid="rv-rate"][data-rating="3"]', 1);
+  await clickDetail('[data-testid="an-fu-chip"]', 1);
+  await page.waitForTimeout(120);
+  expect(posts).toBe(postsBefore);
+  expect(followupRequests).toBe(0);
+  await setNow(3000);
+  const followupRequest = page.waitForRequest((request) => request.url().endsWith('/api/followups'));
+  await clickDetail('[data-testid="an-fu-chip"]', 1);
+  await followupRequest;
+  expect(followupRequests).toBe(1);
+
+  // done card home and 接着复习 hold
+  withE2EDb((db) => {
+    seedE2E();
+    const first = getReviewQueue(new Date(), db).queue[0]!;
+    db.$client.prepare('update cards set paused_at = ? where id <> ?').run(new Date().toISOString(), first.id);
+  });
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-q')).toBeVisible();
+  await setNow(1000);
+  await page.getByTestId('rv-reveal').click();
+  await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 2 张');
+  await setNow(2000);
+  await page.getByTestId('rv-reveal').click();
+  await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
+  await expect(page.getByTestId('rv-done')).toBeVisible();
+  await expect(page.getByTestId('fx-more')).toBeVisible();
+  await setNow(2100);
+  await clickDetail('[data-testid="rv-done-home"]', 1);
+  await clickDetail('[data-testid="fx-more"]', 1);
+  await page.waitForTimeout(120);
+  await expect(page).toHaveURL('/review');
+  await expect(page.getByTestId('rv-done')).toBeVisible();
+  await setNow(3000);
+  await page.getByTestId('fx-more').click();
+  await expect(page.getByTestId('rv-q')).toBeVisible();
+
+  // empty card home hold
+  withE2EDb((db) => {
+    seedE2E();
+    const first = getReviewQueue(new Date(), db).queue[0]!;
+    db.$client.prepare('update cards set paused_at = ? where id <> ?').run(new Date().toISOString(), first.id);
+  });
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-q')).toBeVisible();
+  await setNow(1000);
+  await page.getByTestId('fx-mark').click();
+  await expect(page.getByTestId('rv-empty-home')).toBeVisible();
+  await setNow(1100);
+  await clickDetail('[data-testid="rv-empty-home"]', 1);
+  await page.waitForTimeout(120);
+  await expect(page).toHaveURL('/review');
+  await setNow(3000);
+  await page.getByTestId('rv-empty-home').click();
+  await expect(page).toHaveURL('/');
+});

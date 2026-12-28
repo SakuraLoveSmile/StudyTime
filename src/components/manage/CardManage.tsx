@@ -19,6 +19,7 @@ interface Props {
   initial?: 'menu' | 'delete';
   onPaused: (paused: boolean) => void;
   onDeleted: (cardId: string) => void;
+  onMarked?: (marked: boolean) => void;
 }
 
 function editValues(card: CardView): DraftEditValues {
@@ -31,7 +32,7 @@ function editValues(card: CardView): DraftEditValues {
   };
 }
 
-export function CardManage({ card, sourceId, paused, initial, onPaused, onDeleted }: Props) {
+export function CardManage({ card, sourceId, paused, initial, onPaused, onDeleted, onMarked }: Props) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(initial === 'menu');
   const [dialogOpen, setDialogOpen] = useState(initial === 'delete');
@@ -87,6 +88,7 @@ export function CardManage({ card, sourceId, paused, initial, onPaused, onDelete
       return;
     }
     setMenuOpen(false);
+    onMarked?.(false);
     router.refresh();
     manageRef.current?.focus();
   }

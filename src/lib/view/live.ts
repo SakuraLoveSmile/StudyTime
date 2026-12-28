@@ -59,7 +59,7 @@ function queuedCards(rows: Card[]): Card[] {
 }
 
 function activeCards(rows: Card[]): Card[] {
-  return rows.filter((card) => card.deletedAt === null && (card.status === 'adopted' || card.status === 'pending'));
+  return rows.filter((card) => card.deletedAt === null && card.pausedAt === null && (card.status === 'adopted' || card.status === 'pending'));
 }
 
 function visibleReviews(rows: { cardId: string; reviewedAt: string }[], cardRows: Card[]) {

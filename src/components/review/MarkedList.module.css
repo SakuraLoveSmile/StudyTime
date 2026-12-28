@@ -14,7 +14,7 @@
   border: 1px solid var(--sx-line); border-radius: var(--sx-radius-md); background: var(--sx-panel);
   overflow-wrap: anywhere;
 }
-.q { margin: 0; font-size: var(--sx-text-base); font-weight: 600; line-height: 1.5; }
+.q { margin: 0; font-size: var(--sx-text-base); font-weight: 600; line-height: 1.5; outline: none; }
 .a { margin: 0; font-size: var(--sx-text-md); }
 .src { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }

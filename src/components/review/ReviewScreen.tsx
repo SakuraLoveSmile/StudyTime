@@ -49,6 +49,7 @@ export function ReviewScreen({
   function onClickCapture(event: React.MouseEvent) {
     if (!changedAt) return;
     const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, select')) return;
     const reveal = !!target.closest('[data-testid="rv-reveal"]');
     if (dropClick(changedAt, event.detail, reveal)) {
       event.preventDefault();

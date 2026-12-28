@@ -59,6 +59,19 @@ function isEnd(snapshot: ReviewPageSnapshot): boolean {
   return snapshot.phase === 'done' || snapshot.phase === 'empty';
 }
 
+function stepAnnouncement(
+  main: Pick<ReviewStepView, 'state' | 'rating'>,
+  last: LastStep | null | undefined,
+  end: boolean,
+): string {
+  const text = stepText(main, end);
+  if (!last) return text;
+  const lastView: ReviewStepView = last.kind === 'rated'
+    ? { state: 'rated', rating: last.rating }
+    : { state: 'marked' };
+  return `${text} ${stepText(lastView, end)}`;
+}
+
 function lastStepView(last: LastStep | null): ReviewStepView | undefined {
   if (!last) return undefined;
   return last.kind === 'rated'
@@ -347,11 +360,11 @@ export function ReviewPageClient({
         setHiddenLast(null);
         applySnapshot(next, sameCard, sameCard);
         focusOn(next);
-        say(stepText({ state: 'mark-stale' }, isEnd(next)));
+        say(stepAnnouncement({ state: 'mark-stale' }, next.last, isEnd(next)));
       }
     } catch {
       setPageStep({ state: 'mark-failed' });
-      say(stepText({ state: 'mark-failed' }, isEnd(currentRef.current)));
+      say(stepAnnouncement({ state: 'mark-failed' }, currentRef.current.last, isEnd(currentRef.current)));
     } finally {
       pending.current = false;
       flushQueuedRead(needsQueuedRead);
@@ -371,7 +384,7 @@ export function ReviewPageClient({
         setPageStep({ state: 'mark-stale' });
         setHiddenLast(null);
         focusOn(snapshot);
-        say(stepText({ state: 'mark-stale' }, isEnd(snapshot)));
+        say(stepAnnouncement({ state: 'mark-stale' }, snapshot.last, isEnd(snapshot)));
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -434,7 +447,7 @@ export function ReviewPageClient({
         setPageStep({ state: result.outcome === 'refused-day' ? 'refused-day' : 'refused' });
         applySnapshot(result.snapshot, sameCard, sameCard);
         focusOn(result.snapshot);
-        say(stepText({ state: result.outcome === 'refused-day' ? 'refused-day' : 'refused' }, isEnd(result.snapshot)));
+        say(stepAnnouncement({ state: result.outcome === 'refused-day' ? 'refused-day' : 'refused' }, result.snapshot.last, isEnd(result.snapshot)));
         needsQueuedRead = result.snapshot.phase === 'active';
       }
     } catch {
