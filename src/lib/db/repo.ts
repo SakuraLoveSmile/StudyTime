@@ -12,6 +12,7 @@ import {
   type SettingsField,
   type SettingsValues,
 } from '@/lib/settings/schema';
+import { newCardFields } from '@/lib/srs/scheduler';
 import type { FailReason, LogLine, Material, Where } from '@/lib/view/types';
 import { getDb, nowIso, type Db } from './client';
 import {
@@ -331,6 +332,7 @@ export function insertDrafts(sourceId: string, drafts: NewDraft[], db: Db = getD
     followupKey: null,
     pausedAt: null,
     deletedAt: null,
+    markedAt: null,
     adoptedAt: null,
     due: null,
     stability: null,
@@ -352,11 +354,10 @@ export function getCard(id: string, db: Db = getDb()): Card | null {
 }
 
 
-/** Pause/resume an adopted, non-deleted card. Returns null when the card is not manageable. */
 export function setCardPaused(cardId: string, paused: boolean, db: Db = getDb()): Card | null {
   const result = db
     .update(cards)
-    .set({ pausedAt: paused ? nowIso() : null })
+    .set({ pausedAt: paused ? nowIso() : null, ...(paused ? { markedAt: null } : {}) })
     .where(and(eq(cards.id, cardId), eq(cards.status, 'adopted'), isNull(cards.deletedAt)))
     .run() as { changes: number };
   if (result.changes === 0) return null;
@@ -367,7 +368,7 @@ export function setCardPaused(cardId: string, paused: boolean, db: Db = getDb())
 export function softDeleteCard(sourceId: string, cardId: string, db: Db = getDb()): Card | null {
   const result = db
     .update(cards)
-    .set({ deletedAt: nowIso() })
+    .set({ deletedAt: nowIso(), markedAt: null })
     .where(and(
       eq(cards.sourceId, sourceId),
       eq(cards.id, cardId),
@@ -377,6 +378,136 @@ export function softDeleteCard(sourceId: string, cardId: string, db: Db = getDb(
     .run() as { changes: number };
   if (result.changes === 0) return null;
   return getCard(cardId, db);
+}
+
+export interface AdoptedCardEdit {
+  q: string;
+  one: string;
+  pts: string[];
+  deep: string;
+  quote: string;
+  quoteBefore: string;
+  quoteAfter: string;
+  quoteVerified: boolean;
+  editedAt: string;
+}
+
+export interface NewOwnCard {
+  id: string;
+  sourceId: string;
+  lessonSectionId: string;
+  where: { n: number; title: string };
+  q: string;
+  one: string;
+  pts: string[];
+  deep: string;
+  now: Date;
+}
+
+/** Set or clear the mark of an adopted, non-deleted, non-paused card. */
+export function setCardMarked(cardId: string, markedAt: string | null, db: Db = getDb()): Card | null {
+  const card = getCard(cardId, db);
+  if (!card || card.status !== 'adopted' || card.deletedAt !== null) return null;
+  if (markedAt !== null && card.pausedAt !== null) return null;
+  const result = db
+    .update(cards)
+    .set({ markedAt })
+    .where(and(eq(cards.id, cardId), eq(cards.status, 'adopted'), isNull(cards.deletedAt)))
+    .run() as { changes: number };
+  if (result.changes === 0) return null;
+  return getCard(cardId, db);
+}
+
+/** Save the content of an adopted card and end its waiting; returns null when it cannot be written. */
+export function updateAdoptedCard(cardId: string, edit: AdoptedCardEdit, db: Db = getDb()): Card | null {
+  const result = db
+    .update(cards)
+    .set({ ...edit, markedAt: null })
+    .where(and(eq(cards.id, cardId), eq(cards.status, 'adopted'), isNull(cards.deletedAt)))
+    .run() as { changes: number };
+  if (result.changes === 0) return null;
+  return getCard(cardId, db);
+}
+
+/** Insert a card of one's own at the end of its source, or overwrite the same one on a retry. */
+export function saveOwnCard(card: NewOwnCard, db: Db = getDb()): Card {
+  const existing = getCard(card.id, db);
+  if (existing) {
+    if (existing.kind !== 'own' || existing.deletedAt !== null || existing.sourceId !== card.sourceId) {
+      throw new Error('card id belongs to another card');
+    }
+    const updated = updateAdoptedCard(card.id, {
+      q: card.q,
+      one: card.one,
+      pts: card.pts,
+      deep: card.deep,
+      quote: '',
+      quoteBefore: '',
+      quoteAfter: '',
+      quoteVerified: false,
+      editedAt: card.now.toISOString(),
+    }, db);
+    if (!updated) throw new Error('own card not writable');
+    db.update(cards)
+      .set({
+        lessonSectionId: card.lessonSectionId,
+        whereKind: 'section',
+        whereN: card.where.n,
+        whereTitle: card.where.title,
+        wherePage: null,
+      })
+      .where(eq(cards.id, card.id))
+      .run();
+    return getCard(card.id, db) ?? updated;
+  }
+  const max = db
+    .select({ idx: sql<number>`max(${cards.idx})` })
+    .from(cards)
+    .where(eq(cards.sourceId, card.sourceId))
+    .get();
+  const iso = card.now.toISOString();
+  const fields = newCardFields(card.now);
+  const row: Card = {
+    id: card.id,
+    sourceId: card.sourceId,
+    lessonSectionId: card.lessonSectionId,
+    idx: (max?.idx ?? 0) + 1,
+    q: card.q,
+    one: card.one,
+    pts: card.pts,
+    deep: card.deep,
+    followups: [],
+    difficulty: 1,
+    kind: 'own',
+    quote: '',
+    quoteBefore: '',
+    quoteAfter: '',
+    quoteVerified: false,
+    whereKind: 'section',
+    whereN: card.where.n,
+    whereTitle: card.where.title,
+    wherePage: null,
+    status: 'adopted',
+    createdAt: iso,
+    editedAt: null,
+    followupKey: null,
+    pausedAt: null,
+    deletedAt: null,
+    markedAt: null,
+    adoptedAt: iso,
+    due: fields.due,
+    stability: fields.stability,
+    difficultyFsrs: fields.difficultyFsrs,
+    elapsedDays: null,
+    scheduledDays: fields.scheduledDays,
+    learningSteps: fields.learningSteps,
+    reps: fields.reps,
+    lapses: fields.lapses,
+    state: fields.state,
+    lastReview: fields.lastReview,
+  };
+  db.insert(cards).values(row).run();
+  return row;
 }
 
 /** Rename the whole deck; name_key must stay unique (P0 §5.8). */
@@ -496,6 +627,7 @@ export function insertFollowupDraft(sourceId: string, draft: NewFollowupDraft, d
       followupKey: draft.followupKey,
       pausedAt: null,
       deletedAt: null,
+      markedAt: null,
       adoptedAt: null,
       due: null,
       stability: null,

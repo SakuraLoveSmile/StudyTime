@@ -125,7 +125,7 @@ export const cards = sqliteTable(
     deep: text('deep').notNull(),
     followups: text('followups', { mode: 'json' }).$type<string[]>().notNull(),
     difficulty: integer('difficulty').notNull(),
-    kind: text('kind', { enum: ['qa', 'fact'] }).notNull(),
+    kind: text('kind', { enum: ['qa', 'fact', 'own'] }).notNull(),
     quote: text('quote').notNull(),
     quoteBefore: text('quote_before').notNull().default(''),
     quoteAfter: text('quote_after').notNull().default(''),
@@ -140,6 +140,7 @@ export const cards = sqliteTable(
     followupKey: text('followup_key'),
     pausedAt: text('paused_at'),
     deletedAt: text('deleted_at'),
+    markedAt: text('marked_at'),
     adoptedAt: text('adopted_at'),
     due: text('due'),
     stability: real('stability'),
@@ -179,6 +180,7 @@ export const reviewSessions = sqliteTable('review_sessions', {
   cursor: integer('cursor').notNull(),
   revision: integer('revision').notNull(),
   firstRatings: text('first_ratings', { mode: 'json' }).$type<[string, number][]>().notNull(),
+  lastStep: text('last_step', { mode: 'json' }).$type<Record<string, unknown> | null>(),
 });
 
 export const reviews = sqliteTable(

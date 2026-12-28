@@ -94,6 +94,7 @@ function startDueRound(db: Db, browserDigest: string, now: Date): ReviewSessionS
     cursor: 0,
     revision: 0,
     firstRatings: [],
+    lastStep: null,
   };
   save(db, initial);
   return snapshot(db, initial, view, now, false);

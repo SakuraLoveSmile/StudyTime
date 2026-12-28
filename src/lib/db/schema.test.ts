@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { seedDemo } from '../../../scripts/seed';
 import * as schema from './schema';
 import { closeDatabase, openDatabase, type Db } from './client';
 
@@ -88,15 +87,24 @@ it('applies the additive session migration to an old library without changing it
   const oldMigrations = join(dir, 'old-migrations');
   mkdirSync(join(oldMigrations, 'meta'), { recursive: true });
   const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')) as { entries: { tag: string }[] };
-  expect(journal.entries.at(-1)?.tag).toBe('0007_review_sessions');
-  journal.entries.pop();
+  const cut = journal.entries.findIndex((entry) => entry.tag === '0007_review_sessions');
+  expect(cut).toBeGreaterThan(0);
+  journal.entries = journal.entries.slice(0, cut);
   for (const { tag } of journal.entries) copyFileSync(`drizzle/${tag}.sql`, join(oldMigrations, `${tag}.sql`));
   writeFileSync(join(oldMigrations, 'meta/_journal.json'), JSON.stringify(journal));
 
   const sqlite = new Database(path);
   const old = drizzle(sqlite, { schema });
   migrate(old, { migrationsFolder: oldMigrations });
-  seedDemo(old, new Date(2026, 11, 19, 14, 20));
+  sqlite.exec(`
+    INSERT INTO decks (id, name, name_key, created_at) VALUES ('d1', 'D', 'd', '2026-12-01T00:00:00.000Z');
+    INSERT INTO sources (id, deck_id, kind, title, status, created_at) VALUES ('s1', 'd1', 'text', 'S', 'ready', '2026-12-01T00:00:00.000Z');
+    INSERT INTO lessons (source_id, summary) VALUES ('s1', '["a","b","c"]');
+    INSERT INTO lesson_sections (id, source_id, idx, title) VALUES ('ls1', 's1', 1, 'L');
+    INSERT INTO cards (id, source_id, lesson_section_id, idx, q, one, pts, deep, followups, difficulty, kind, quote, quote_before, quote_after, quote_verified, where_kind, where_n, where_title, status, created_at, adopted_at)
+      VALUES ('c1', 's1', 'ls1', 1, 'Q', 'A', '[]', '', '[]', 1, 'qa', 'Q', '', '', 1, 'section', 1, 'L', 'adopted', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+    INSERT INTO reviews (id, card_id, rating, reviewed_at) VALUES ('r1', 'c1', 3, '2026-12-02T00:00:00.000Z');
+  `);
   const before = {
     cards: sqlite.prepare('SELECT * FROM cards ORDER BY id').all(),
     reviews: sqlite.prepare('SELECT * FROM reviews ORDER BY id').all(),
@@ -108,9 +116,12 @@ it('applies the additive session migration to an old library without changing it
 
   const upgraded = openDatabase(path);
   try {
-    expect(upgraded.$client.prepare('SELECT * FROM cards ORDER BY id').all()).toEqual(before.cards);
+    const cards = upgraded.$client.prepare('SELECT * FROM cards ORDER BY id').all() as Record<string, unknown>[];
+    expect(cards.every((row) => row.marked_at === null)).toBe(true);
+    expect(cards.map(({ marked_at: _marked, ...rest }) => rest)).toEqual(before.cards);
     expect(upgraded.$client.prepare('SELECT * FROM reviews ORDER BY id').all()).toEqual(before.reviews);
-    expect(upgraded.select().from(schema.reviewSessions).all()).toEqual([]);
+    const sessions = upgraded.$client.prepare('PRAGMA table_xinfo(review_sessions)').all() as { name: string }[];
+    expect(sessions.map((column) => column.name)).toContain('last_step');
     expect(upgraded.$client.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(upgraded.$client.pragma('foreign_key_check')).toEqual([]);
   } finally {

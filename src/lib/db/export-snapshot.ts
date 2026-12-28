@@ -113,6 +113,7 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
       ['followup_key', 'TEXT', 0, null, 0, 0],
       ['paused_at', 'TEXT', 0, null, 0, 0],
       ['deleted_at', 'TEXT', 0, null, 0, 0],
+      ['marked_at', 'TEXT', 0, null, 0, 0],
     ],
     fks: [
       'lesson_sections|lesson_section_id|id|NO ACTION|SET NULL|NONE',
@@ -153,6 +154,7 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
       ['cursor', 'INTEGER', 1, null, 0, 0],
       ['revision', 'INTEGER', 1, null, 0, 0],
       ['first_ratings', 'TEXT', 1, null, 0, 0],
+      ['last_step', 'TEXT', 0, null, 0, 0],
     ],
     fks: [],
   },
@@ -252,7 +254,7 @@ const EXPECTED_TABLES: Record<string, TableFingerprint> = {
 };
 
 const EXPECTED_PINNED_SQL = new Map<string, string>([
-  ['table|review_sessions|review_sessions|named', '9c6095648ad1a3768849ea0f548d3691044e7abd8052fe1ed95e6606bb80c3c0'],
+  ['table|review_sessions|review_sessions|named', '2c7e7db66ab2abed1abc53a36c9bcd232e0e5986e0bed42d48746b68f06e1ec3'],
   ["table|card_search_fts|card_search_fts|named", '83a840cc6d43c0ddb54c9e0a96d1d5ce09a7a6896d57c79e67558fbb92f97991'],
   ["table|card_search_fts_config|card_search_fts_config|named", '6c432ae7d01c0dba26d2e8122d7b6171644757aa5f18d3983c16520624eac335'],
   ["table|card_search_fts_content|card_search_fts_content|named", 'd00a50929e9693300ecdf6532c39c6bc23486e60528153c6694ee2a5532d01a2'],
@@ -312,6 +314,7 @@ const EXPECTED_MIGRATIONS: [string, number][] = [
   ['e9b78a8f0dda65e4048429817db9988bdf43fe3bdc73402e5d4e2cd7723fcebd', 1797388144021],
   ['56de804921ab201b584a41ac17813b0b1a4a0f334298a3a92f4e8d8b6c723d3c', 1797405833342],
   ['ea268b5d9a7be671d2b9a92070c01d4c6c9322641c4516835f65d195ee57239a', 1797671582387],
+  ['e7e2d52ff83e81419719a1c5186e479ac5c9afb7c6b2168070f781f8c117e045', 1798423306971],
 ];
 
 interface SchemaObjectRow {
