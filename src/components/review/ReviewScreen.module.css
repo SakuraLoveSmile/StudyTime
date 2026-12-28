@@ -10,7 +10,7 @@
 .question { margin: 0; font: 700 var(--sx-text-xl)/1.4 var(--sx-font-serif); }
 .small { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
 .input {
-  width: 100%; min-height: 76px; padding: 10px 12px; margin: 0; resize: none;
+  width: 100%; height: 76px; min-height: 76px; padding: 10px 12px; margin: 0; resize: none;
   font: inherit; color: var(--sx-ink); background: var(--sx-soft);
   border: 1px solid var(--sx-line); border-radius: var(--sx-radius-md);
 }
@@ -21,7 +21,15 @@
 }
 .echo { white-space: pre-wrap; }
 .keys { text-align: center; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.foot > button:first-child { justify-self: start; }
+.moreErr { margin: 0; font-size: var(--sx-text-sm); font-weight: 600; color: var(--sx-bad); }
+.question { outline: none; }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 @media (max-width: 760px) {
   .card { padding: 18px; }
   .keys, .keycap { display: none; }

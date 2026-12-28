@@ -1,3 +1,4 @@
+import type { StoredStep } from '../srs/review-session-types';
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { LogLine, Material } from '@/lib/view/types';
@@ -180,7 +181,7 @@ export const reviewSessions = sqliteTable('review_sessions', {
   cursor: integer('cursor').notNull(),
   revision: integer('revision').notNull(),
   firstRatings: text('first_ratings', { mode: 'json' }).$type<[string, number][]>().notNull(),
-  lastStep: text('last_step', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  lastStep: text('last_step', { mode: 'json' }).$type<StoredStep | null>(),
 });
 
 export const reviews = sqliteTable(

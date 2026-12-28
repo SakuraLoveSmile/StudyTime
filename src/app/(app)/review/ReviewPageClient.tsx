@@ -2,21 +2,41 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import styles from '@/components/review/ReviewScreen.module.css';
 import { ReviewInteraction } from '@/components/review/ReviewSession';
-import { bootstrapReviewSession, rateReviewSession, reconcileReviewSession } from '@/app/actions/review';
+import { markChanged, resetChanged } from '@/components/review/half-second';
+import { useDue, useSetDue } from '@/components/shell/DueSlot';
+import {
+  bootstrapReviewSession,
+  markReviewSession,
+  rateReviewSession,
+  reconcileReviewSession,
+  undoReviewSession,
+} from '@/app/actions/review';
 import type { Rating } from '@/lib/derive/review';
+import { stepText } from '@/lib/derive/review';
 import type { FollowupChipView } from '@/lib/followup/types';
-import type { ReviewView } from '@/lib/view/types';
+import { formatInt } from '@/lib/format/number';
+import type { ReviewStepView, ReviewView } from '@/lib/view/types';
 import { previewIntervals } from '@/lib/srs/scheduler';
 import { initializeReviewBrowser } from '@/lib/srs/review-browser-client';
 import { t } from '@/copy/zh-CN';
-import type { ReviewPageSnapshot, ReviewSessionSnapshot, ReviewStep } from '@/lib/srs/review-session-types';
+import type {
+  LastStep,
+  ReviewPageSnapshot,
+  ReviewSessionSnapshot,
+  ReviewStep,
+  ReviewUndoTarget,
+} from '@/lib/srs/review-session-types';
 
 type ReconcileReason = 'routine' | 'history';
+type FocusKind = 'q' | 'done' | 'empty';
 
 interface Props {
   initial: ReviewPageSnapshot;
   rateAction?: (step: ReviewStep, rating: Rating) => Promise<ReviewSessionSnapshot>;
+  markAction?: (step: ReviewStep) => Promise<ReviewSessionSnapshot>;
+  undoAction?: (target: ReviewUndoTarget) => Promise<{ outcome: 'undone' | 'refused' | 'refused-day'; snapshot: ReviewSessionSnapshot }>;
   readAction?: () => Promise<ReviewPageSnapshot>;
   initializeAction?: () => Promise<ReviewSessionSnapshot>;
 }
@@ -35,18 +55,58 @@ function initialize() {
   return initializeReviewBrowser(bootstrapReviewSession);
 }
 
+function isEnd(snapshot: ReviewPageSnapshot): boolean {
+  return snapshot.phase === 'done' || snapshot.phase === 'empty';
+}
+
+function lastStepView(last: LastStep | null): ReviewStepView | undefined {
+  if (!last) return undefined;
+  return last.kind === 'rated'
+    ? { state: 'rated', rating: last.rating }
+    : { state: 'marked' };
+}
+
+function displayStep(pageStep: ReviewStepView | null, snapshot: ReviewPageSnapshot, hiddenLast: string | null): ReviewStepView | undefined {
+  const serverLast = snapshot.last && snapshot.last.id !== hiddenLast ? snapshot.last : null;
+  if (pageStep) {
+    const attach = pageStep.state === 'mark-failed' || pageStep.state === 'mark-stale' ||
+      pageStep.state === 'refused' || pageStep.state === 'refused-day';
+    if (attach && serverLast) {
+      return {
+        ...pageStep,
+        last: serverLast.kind === 'rated' ? { state: 'rated', rating: serverLast.rating } : { state: 'marked' },
+      };
+    }
+    return pageStep;
+  }
+  return lastStepView(serverLast);
+}
+
 export function ReviewPageClient({
   initial,
   rateAction = rateReviewSession,
+  markAction = markReviewSession,
+  undoAction = undoReviewSession,
   readAction = reconcileReviewSession,
   initializeAction = initialize,
 }: Props) {
   const pathname = usePathname();
-  const [current, setCurrent] = useState(initial);
+  const setDue = useSetDue();
+  const dueShown = useDue();
+  const [current, setCurrent] = useState<ReviewPageSnapshot>(initial);
   const currentRef = useRef(initial);
-  const [typed, setTyped] = useState('');
-  const [bootstrapFailed, setBootstrapFailed] = useState(false);
+  const [inputs, setInputs] = useState<Map<string, string>>(() => new Map());
+  const inputsRef = useRef<Map<string, string>>(new Map());
+  const lastTypedRef = useRef<{ cardId: string; text: string } | null>(null);
+  const [pageStep, setPageStep] = useState<ReviewStepView | null>(null);
+  const [hiddenLast, setHiddenLast] = useState<string | null>(null);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [pendingMarkCard, setPendingMarkCard] = useState<string | null>(null);
+  const [focusReq, setFocusReq] = useState<FocusKind | null>(null);
+  const [roundToken, setRoundToken] = useState(0);
+  const [announcements, setAnnouncements] = useState<string[]>([]);
   const [intervals, setIntervals] = useState<ReviewView['intervals']>();
+  const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const pending = useRef(false);
   const activeRoute = useRef(false);
   const wasOnReview = useRef(false);
@@ -55,23 +115,58 @@ export function ReviewPageClient({
   const readGeneration = useRef(0);
   const bootstrapPending = useRef<Promise<ReviewSessionSnapshot> | null>(null);
   const revealAfterBoot = useRef<string | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  const changedAt = useRef(-Infinity);
+  const dueShownRef = useRef(dueShown);
+  const undoContext = useRef<{ cardId: string; kind: 'rated' | 'marked'; rating?: Rating; text: string } | null>(null);
+
+
+  useEffect(() => { dueShownRef.current = dueShown; }, [dueShown]);
+
+  const say = useCallback((text: string) => {
+    if (!text) return;
+    setAnnouncements((list) => [...list, text]);
+  }, []);
 
   const clearUnsubmittedAnswer = useCallback(() => {
     revealAfterBoot.current = null;
-    setTyped('');
     setIntervals(undefined);
   }, []);
 
-  const applySnapshot = useCallback((next: ReviewPageSnapshot, keepSameStepDraft: boolean) => {
-    const unchanged = keepSameStepDraft && sameStep(currentRef.current, next);
-    if (!unchanged) clearUnsubmittedAnswer();
+  const writeInputs = useCallback((mutate: (map: Map<string, string>) => void) => {
+    const next = new Map(inputsRef.current);
+    mutate(next);
+    inputsRef.current = next;
+    setInputs(next);
+  }, []);
+
+  const clearRoundTexts = useCallback(() => {
+    writeInputs((map) => map.clear());
+    lastTypedRef.current = null;
+    undoContext.current = null;
+  }, [writeInputs]);
+
+  const applySnapshot = useCallback((next: ReviewPageSnapshot, keepSameStepDraft: boolean, keepSide = false) => {
+    const before = currentRef.current;
+    const unchanged = keepSameStepDraft && sameStep(before, next);
+    if (!unchanged && !keepSide) clearUnsubmittedAnswer();
+    if (!unchanged && keepSide) revealAfterBoot.current = null;
     if (unchanged && next.phase === 'active' && revealAfterBoot.current === next.card.id) {
       setIntervals(previewIntervals(next.fields, new Date(), { maxIntervalDays: next.maxIntervalDays }));
     }
     if (next.phase !== 'boot') revealAfterBoot.current = null;
+    if ((next.phase === 'done' || next.phase === 'empty') && !(before.phase === 'done' || before.phase === 'empty')) {
+      setRoundToken((token) => token + 1);
+    }
     currentRef.current = next;
     setCurrent(next);
   }, [clearUnsubmittedAnswer]);
+
+  const focusOn = useCallback((snapshot: ReviewPageSnapshot) => {
+    if (snapshot.phase === 'done') setFocusReq('done');
+    else if (snapshot.phase === 'empty') setFocusReq('empty');
+    else setFocusReq('q');
+  }, []);
 
   const reconcile = useCallback(async (reason: ReconcileReason = 'routine') => {
     if (!activeRoute.current) return;
@@ -90,32 +185,40 @@ export function ReviewPageClient({
         bootstrapPending.current ??= initializeAction().finally(() => { bootstrapPending.current = null; });
         await bootstrapPending.current;
         if (generation !== readGeneration.current || !activeRoute.current || pending.current) return;
-        // Check the cookie made it back before enabling even the first score.
-        // A second tab may already have advanced the persisted round meanwhile.
         next = await readAction();
         if (next.phase === 'boot') throw new Error('review browser cookie not stored');
       }
       if (generation === readGeneration.current && activeRoute.current && !pending.current) {
         setBootstrapFailed(false);
-        applySnapshot(next, true);
+        if (reason === 'history') {
+          setPageStep(null);
+          setHiddenLast(null);
+          setMoreFailed(false);
+          setRoundToken((token) => token + 1);
+        }
+        applySnapshot(next, reason !== 'history');
+        if (next.due !== dueShownRef.current) setDue(next.due);
       }
     } catch {
-      // A read failure must not erase a draft or move the cursor.
       if (needsBootstrap && generation === readGeneration.current && activeRoute.current) {
         setBootstrapFailed(true);
       }
     }
-  }, [applySnapshot, initializeAction, readAction]);
+  }, [applySnapshot, initializeAction, readAction, setDue]);
 
   useEffect(() => {
     if (pathname !== '/review') {
       if (wasOnReview.current) isReturningToReview.current = true;
+      queueMicrotask(() => {
+        clearRoundTexts();
+        setPageStep(null);
+        setHiddenLast(null);
+        setPendingMarkCard(null);
+      });
       return;
     }
     wasOnReview.current = true;
     activeRoute.current = true;
-    // Next history can restore a cached RSC payload, and a browser can restore
-    // the whole previous document without contacting its server.
     let mounted = true;
     queueMicrotask(() => {
       if (!mounted) return;
@@ -123,14 +226,14 @@ export function ReviewPageClient({
       if (returning) {
         isReturningToReview.current = false;
         clearUnsubmittedAnswer();
+        clearRoundTexts();
       }
       void reconcile(returning ? 'history' : 'routine');
     });
     function handlePageShow(event: PageTransitionEvent) {
       if (!event.persisted) return;
-      // The browser remembers the old document, not just the review cursor.
-      // Do not resurrect an answer draft or reveal state from that document.
       clearUnsubmittedAnswer();
+      clearRoundTexts();
       void reconcile('history');
     }
     window.addEventListener('pageshow', handlePageShow);
@@ -140,9 +243,35 @@ export function ReviewPageClient({
       readGeneration.current += 1;
       window.removeEventListener('pageshow', handlePageShow);
     };
-  }, [clearUnsubmittedAnswer, pathname, reconcile]);
+  }, [clearRoundTexts, clearUnsubmittedAnswer, pathname, reconcile]);
+
+  useEffect(() => {
+    if (!focusReq) return;
+    const frame = requestAnimationFrame(() => {
+      const root = columnRef.current;
+      if (!root) return;
+      const selector = focusReq === 'q' ? '[data-testid="rv-q"]'
+        : focusReq === 'done' ? '[data-testid="rv-done-title"]' : '[data-testid="rv-empty-title"]';
+      const target = root.querySelector<HTMLElement>(selector);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'nearest' });
+      setFocusReq(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusReq, current, intervals]);
+
+  const activeId = current.phase === 'active' || current.phase === 'boot' ? current.card.id : null;
+  const typed = activeId ? inputs.get(activeId) ?? '' : '';
+
+  function handleType(text: string) {
+    const id = currentRef.current.phase === 'active' || currentRef.current.phase === 'boot'
+      ? currentRef.current.card.id : null;
+    if (!id) return;
+    writeInputs((map) => map.set(id, text));
+  }
 
   function reveal() {
+    resetChanged(changedAt);
     if (current.phase === 'boot') {
       revealAfterBoot.current = current.card.id;
       void reconcile();
@@ -152,50 +281,268 @@ export function ReviewPageClient({
     setIntervals(previewIntervals(current.fields, new Date(), { maxIntervalDays: current.maxIntervalDays }));
   }
 
+  function flushQueuedRead(needsQueuedRead: boolean) {
+    const queued = refreshAfterRating.current;
+    refreshAfterRating.current = null;
+    if (queued && (needsQueuedRead || queued === 'history')) void reconcile(queued);
+  }
+
   async function rate(rating: Rating) {
-    if (current.phase !== 'active' || !intervals || pending.current) return;
+    if (currentRef.current.phase !== 'active' || !intervals || pending.current) return;
+    const snapshot = current.phase === 'active' ? current : null;
+    if (!snapshot) return;
     pending.current = true;
     readGeneration.current += 1;
     let needsQueuedRead = true;
+    const cardId = snapshot.card.id;
+    const text = inputsRef.current.get(cardId) ?? '';
     try {
-      const next = await rateAction(current.step, rating);
+      const next = await rateAction(snapshot.step, rating);
+      writeInputs((map) => map.delete(cardId));
+      lastTypedRef.current = { cardId, text };
+      setPageStep(null);
+      setHiddenLast(null);
       applySnapshot(next, false);
+      setDue(next.due);
+      markChanged(changedAt);
       needsQueuedRead = next.phase === 'active';
+      focusOn(next);
+      if (next.last) {
+        say(stepText(next.last.kind === 'rated'
+          ? { state: 'rated', rating: next.last.rating }
+          : { state: 'marked' }, isEnd(next)));
+      }
     } catch {
       // Retry exactly this step: the server reconciles a write whose response was lost.
     } finally {
       pending.current = false;
-      const queued = refreshAfterRating.current;
-      refreshAfterRating.current = null;
-      if (queued && (needsQueuedRead || queued === 'history')) {
-        // A real return to the page is a reopen, even if the old response
-        // completed its round. A routine read never skips the done screen.
-        void reconcile(queued);
-      }
+      flushQueuedRead(needsQueuedRead);
     }
+  }
+
+  async function submitMark(step: ReviewStep, cardId: string) {
+    if (pending.current) return;
+    pending.current = true;
+    readGeneration.current += 1;
+    const text = inputsRef.current.get(cardId) ?? '';
+    let needsQueuedRead = true;
+    try {
+      const next = await markAction(step);
+      markChanged(changedAt);
+      const accepted = !!next.last && next.last.kind === 'marked' && next.last.cardId === cardId;
+      setDue(next.due);
+      if (accepted) {
+        writeInputs((map) => map.delete(cardId));
+        lastTypedRef.current = { cardId, text };
+        setPageStep(null);
+        setHiddenLast(null);
+        applySnapshot(next, false);
+        focusOn(next);
+        needsQueuedRead = next.phase === 'active';
+        say(stepText({ state: 'marked' }, isEnd(next)));
+      } else {
+        const before = currentRef.current;
+        const sameCard = before.phase === 'active' && next.phase === 'active' && next.card.id === before.card.id;
+        setPageStep({ state: 'mark-stale' });
+        setHiddenLast(null);
+        applySnapshot(next, sameCard, sameCard);
+        focusOn(next);
+        say(stepText({ state: 'mark-stale' }, isEnd(next)));
+      }
+    } catch {
+      setPageStep({ state: 'mark-failed' });
+      say(stepText({ state: 'mark-failed' }, isEnd(currentRef.current)));
+    } finally {
+      pending.current = false;
+      flushQueuedRead(needsQueuedRead);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingMarkCard) return;
+    if (current.phase === 'boot') return;
+    const wanted = pendingMarkCard;
+    const snapshot = current;
+    queueMicrotask(() => {
+      setPendingMarkCard(null);
+      if (snapshot.phase === 'active' && snapshot.card.id === wanted) {
+        void submitMark(snapshot.step, wanted);
+      } else {
+        setPageStep({ state: 'mark-stale' });
+        setHiddenLast(null);
+        focusOn(snapshot);
+        say(stepText({ state: 'mark-stale' }, isEnd(snapshot)));
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, pendingMarkCard]);
+
+  function mark() {
+    const snapshot = currentRef.current;
+    if (snapshot.phase === 'boot') {
+      setPendingMarkCard(snapshot.card.id);
+      void reconcile();
+      return;
+    }
+    if (snapshot.phase !== 'active' || pending.current) return;
+    void submitMark(snapshot.step, snapshot.card.id);
+  }
+
+  async function undo() {
+    const snapshot = currentRef.current;
+    const last = snapshot.last;
+    if (!last || pending.current) return;
+    const text = lastTypedRef.current?.cardId === last.cardId
+      ? lastTypedRef.current.text
+      : inputsRef.current.get(last.cardId) ?? '';
+    undoContext.current = {
+      cardId: last.cardId,
+      kind: last.kind,
+      rating: last.kind === 'rated' ? last.rating : undefined,
+      text,
+    };
+    pending.current = true;
+    readGeneration.current += 1;
+    let needsQueuedRead = true;
+    try {
+      const result = await undoAction({ id: last.id, day: last.day });
+      markChanged(changedAt);
+      setDue(result.snapshot.due);
+      const context = undoContext.current;
+      if (result.outcome === 'undone') {
+        setHiddenLast(null);
+        applySnapshot(result.snapshot, false);
+        if (context) writeInputs((map) => map.set(context.cardId, context.text));
+        lastTypedRef.current = null;
+        if (context?.kind === 'rated') {
+          if (result.snapshot.phase === 'active') {
+            setIntervals(previewIntervals(result.snapshot.fields, new Date(),
+              { maxIntervalDays: result.snapshot.maxIntervalDays }));
+          }
+          setPageStep({ state: 'undone', rating: context.rating ?? 1 });
+          say(stepText({ state: 'undone', rating: context.rating ?? 1 }, false));
+        } else {
+          setPageStep(null);
+        }
+        focusOn(result.snapshot);
+        needsQueuedRead = result.snapshot.phase === 'active';
+      } else {
+        const before = currentRef.current;
+        const sameCard = result.snapshot.phase === 'active' && before.phase === 'active' &&
+          result.snapshot.card.id === before.card.id;
+        setHiddenLast(null);
+        setPageStep({ state: result.outcome === 'refused-day' ? 'refused-day' : 'refused' });
+        applySnapshot(result.snapshot, sameCard, sameCard);
+        focusOn(result.snapshot);
+        say(stepText({ state: result.outcome === 'refused-day' ? 'refused-day' : 'refused' }, isEnd(result.snapshot)));
+        needsQueuedRead = result.snapshot.phase === 'active';
+      }
+    } catch {
+      setPageStep({ state: 'undo-failed' });
+      say(stepText({ state: 'undo-failed' }, isEnd(currentRef.current)));
+    } finally {
+      pending.current = false;
+      flushQueuedRead(needsQueuedRead);
+    }
+  }
+
+  async function readFreshSnapshot(): Promise<ReviewSessionSnapshot> {
+    let next = await readAction();
+    if (next.phase === 'boot') {
+      bootstrapPending.current ??= initializeAction().finally(() => { bootstrapPending.current = null; });
+      await bootstrapPending.current;
+      next = await readAction();
+      if (next.phase === 'boot') throw new Error('review browser cookie not stored');
+    }
+    return next;
+  }
+
+  async function more() {
+    if (pending.current) return;
+    pending.current = true;
+    readGeneration.current += 1;
+    setMoreFailed(false);
+    let needsQueuedRead = true;
+    try {
+      const next = await readFreshSnapshot();
+      const previous = currentRef.current;
+      const prevSession = previous.phase === 'active' ? previous.step.sessionId : null;
+      const nextSession = next.phase === 'active' ? next.step.sessionId : null;
+      if (!prevSession || nextSession !== prevSession) {
+        writeInputs((map) => map.clear());
+        lastTypedRef.current = null;
+      }
+      applySnapshot(next, false);
+      setIntervals(undefined);
+      setPageStep(null);
+      setHiddenLast(null);
+      setDue(next.due);
+      markChanged(changedAt);
+      focusOn(next);
+      needsQueuedRead = next.phase === 'active';
+    } catch {
+      setMoreFailed(true);
+      say(t('review.more.failed'));
+    } finally {
+      pending.current = false;
+      flushQueuedRead(needsQueuedRead);
+    }
+  }
+
+  function onHandled(cardId: string, due: number | null) {
+    if (due !== null) {
+      const next = { ...currentRef.current, due };
+      currentRef.current = next;
+      setCurrent(next);
+    }
+    const last = currentRef.current.last;
+    if (last && last.cardId === cardId) setHiddenLast(last.id);
+    setPageStep(null);
   }
 
   function updateFollowup(cardId: string, index: number, chip: FollowupChipView) {
     setCurrent(previous => {
       if (previous.phase !== 'active' || previous.card.id !== cardId) return previous;
       const card = previous.card;
-      return { ...previous, card: {
+      const updated = { ...previous, card: {
         ...card,
         followupStates: card.followups.map((_, at) => at === index
           ? chip
-          : card.followupStates?.[at] ?? { state: 'idle' }),
+          : card.followupStates?.[at] ?? { state: 'idle' as const }),
       } };
+      currentRef.current = updated;
+      return updated;
     });
   }
 
+  const step = displayStep(pageStep, current, hiddenLast);
   const view: ReviewView = current.phase === 'active' || current.phase === 'boot'
-    ? { phase: intervals ? 'answer' : 'question', card: current.card,
-        index: current.index, total: current.total, typed, intervals }
-    : current;
+    ? {
+      phase: intervals ? 'answer' : 'question',
+      card: current.card,
+      index: current.index,
+      total: current.total,
+      typed,
+      intervals,
+      step,
+    }
+    : {
+      ...current,
+      phase: current.phase,
+      step,
+      moreFailed: moreFailed ? true : undefined,
+      left: current.due,
+    };
 
   return <>
-    <ReviewInteraction view={view} onType={setTyped} onReveal={reveal} onRate={rate}
+    <ReviewInteraction view={view} onType={handleType} onReveal={reveal} onRate={rate}
+      onMark={mark} onUndo={undo} onMore={more} onHandled={onHandled}
+      onMoved={() => markChanged(changedAt)} onSay={say}
+      changedAt={changedAt} columnRef={columnRef} listKey={`${roundToken}`}
       onFollowupStateChange={updateFollowup} />
+    {!bootstrapFailed && current.phase !== 'boot' && <div className={styles.srOnly} role="status">
+      {announcements.map((text, index) => <span key={index}>{text}</span>)}
+    </div>}
     {bootstrapFailed && <p role="status">{t('card.resume.failed')}</p>}
   </>;
 }

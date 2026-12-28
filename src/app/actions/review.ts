@@ -3,8 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { REVIEW_BROWSER_COOKIE, reviewBrowserDigest } from '@/lib/srs/review-browser';
-import { openReviewSession, previewReviewSession, rateReviewStep } from '@/lib/srs/review-resume';
-import type { ReviewStep } from '@/lib/srs/review-session-types';
+import { markReviewStep, openReviewSession, previewReviewSession, rateReviewStep, undoReviewStep } from '@/lib/srs/review-resume';
+import type { ReviewStep, ReviewUndoTarget } from '@/lib/srs/review-session-types';
 
 async function currentBrowserDigest() {
   return reviewBrowserDigest((await cookies()).get(REVIEW_BROWSER_COOKIE)?.value);
@@ -51,4 +51,19 @@ export async function rateReviewSession(step: ReviewStep, rating: number) {
   const browserDigest = await currentBrowserDigest();
   if (!browserDigest) throw new Error('missing review browser');
   return rateReviewStep(browserDigest, step, rating);
+}
+
+export async function markReviewSession(step: ReviewStep) {
+  const browserDigest = await currentBrowserDigest();
+  if (!browserDigest) throw new Error('missing review browser');
+  return markReviewStep(browserDigest, step);
+}
+
+export async function undoReviewSession(target: ReviewUndoTarget) {
+  const browserDigest = await currentBrowserDigest();
+  if (!browserDigest) throw new Error('missing review browser');
+  if (!target || typeof target.id !== 'string' || typeof target.day !== 'string') {
+    throw new Error('invalid undo target');
+  }
+  return undoReviewStep(browserDigest, { id: target.id, day: target.day });
 }

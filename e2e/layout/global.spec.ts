@@ -34,7 +34,10 @@ for (const width of [1280, 390]) {
           const allowedSettings = text === '设置' && !!parent.closest('[data-testid="sh-side"]');
           const allowedManage = text === '管理' && !!parent.closest('[data-testid="mg-card-manage"], [data-testid="mg-source-manage"]');
           const allowedSearch = !!parent.closest('[data-testid="ps-form"], [data-testid="ps-results"], [data-testid="ps-empty"], [data-testid="ps-filter"]');
-          if (allowedSettings || allowedManage || allowedSearch) continue;
+          // P2-09 adds 这张有问题 on the review card and 写一张卡 in a lesson section head.
+          const allowedReviewEdit = (text === '这张有问题' && !!parent.closest('[data-testid="fx-mark"]'))
+            || (text === '写一张卡' && !!parent.closest('[data-testid="fx-write"]'));
+          if (allowedSettings || allowedManage || allowedSearch || allowedReviewEdit) continue;
           texts.push(text);
         }
         return texts;

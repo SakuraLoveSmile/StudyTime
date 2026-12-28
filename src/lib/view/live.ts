@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { getDb, type Db } from '@/lib/db/client';
 import { getLesson, getSettings, getSource, listDecks, listSources, markInterruptedRuns } from '@/lib/db/repo';
 import { cards, decks, lessonSections, reviews } from '@/lib/db/schema';
@@ -24,6 +24,7 @@ import type {
   Where,
 } from '@/lib/view/types';
 import { buildReviewQueue } from '@/lib/srs/queue';
+import { inSchedule } from '@/lib/srs/rating';
 import {
   dueCounts,
   forecastCounts,
@@ -52,9 +53,13 @@ function visibleCards(rows: Card[]): Card[] {
   return rows.filter((card) => card.deletedAt === null);
 }
 
-/** Paused cards still count as content; they only leave scheduling queries. */
+/** Paused and waiting cards still count as content; they only leave scheduling queries. */
 function queuedCards(rows: Card[]): Card[] {
-  return visibleCards(rows).filter((card) => card.pausedAt === null);
+  return visibleCards(rows).filter((card) => inSchedule(card));
+}
+
+function activeCards(rows: Card[]): Card[] {
+  return rows.filter((card) => card.deletedAt === null && (card.status === 'adopted' || card.status === 'pending'));
 }
 
 function visibleReviews(rows: { cardId: string; reviewedAt: string }[], cardRows: Card[]) {
@@ -73,7 +78,7 @@ function statsCards(rows: Card[]) {
   }));
 }
 
-function sourceSummary(row: ReturnType<typeof listSources>[number]): SourceSummary {
+function sourceSummary(row: ReturnType<typeof listSources>[number], own = 0): SourceSummary {
   return {
     id: row.id,
     title: row.title,
@@ -86,6 +91,7 @@ function sourceSummary(row: ReturnType<typeof listSources>[number]): SourceSumma
     page: row.page ?? undefined,
     pages: row.pages ?? undefined,
     reason: row.failReason ?? undefined,
+    ...(own > 0 ? { own } : {}),
   };
 }
 
@@ -130,6 +136,8 @@ function cardView(row: Card, level = masteryLevel(row), followupStates?: Followu
     ...(followupStates ? { followupStates } : {}),
     status: row.status === 'pending' ? 'pending' : 'adopted',
     paused: row.pausedAt !== null,
+    ...(row.markedAt !== null ? { marked: true as const } : {}),
+    ...(row.kind === 'own' ? { own: true as const } : {}),
     difficulty: row.difficulty as CardView['difficulty'],
     level,
     where,
@@ -236,7 +244,8 @@ export function getTodayView(now = new Date(), db: Db = getDb()): TodayView {
     heat,
     forecast: forecastCounts(stats, reviewRows, now, dailyNewLimit),
     decks: deckSummaries(db, visible, sourceRows),
-    recent: sourceRows.slice(0, 3).map(sourceSummary),
+    recent: sourceRows.slice(0, 3).map((row) => sourceSummary(row)),
+    ...(markedCount(cardRows) > 0 ? { marked: markedCount(cardRows) } : {}),
   };
 }
 
@@ -246,12 +255,17 @@ export function getLibraryView(db: Db = getDb()): LibraryView {
   const cardRows = visibleCards(db.select().from(cards).all());
   const deckRows = listDecks(db);
   const summaries = deckSummaries(db, cardRows, sourceRows);
+  const ownBySource = new Map<string, number>();
+  for (const card of cardRows) {
+    if (card.kind !== 'own') continue;
+    ownBySource.set(card.sourceId, (ownBySource.get(card.sourceId) ?? 0) + 1);
+  }
   const groups = deckRows
     .map((deck) => {
       const own = sourceRows.filter((source) => source.deckId === deck.id);
       return {
         deck: summaries.find((summary) => summary.id === deck.id)!,
-        sources: own.map(sourceSummary),
+        sources: own.map((source) => sourceSummary(source, ownBySource.get(source.id) ?? 0)),
       };
     })
     .filter((group) => group.sources.length > 0);
@@ -310,6 +324,7 @@ export function getLessonView(sourceId: string, view: 'read' | 'cheat', db: Db =
 export interface ReviewQueueResult {
   queue: ReviewCard[];
   nextDue: number;
+  due: number;
   srs: Record<string, {
     createdAt: string;
     due: string | null;
@@ -332,8 +347,9 @@ export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?
     .from(cards)
     .where(inArray(cards.status, ['adopted', 'pending']))
     .all()
-    .filter((card) => card.deletedAt === null && card.pausedAt === null);
+    .filter((card) => card.deletedAt === null && inSchedule(card));
   const allCards = db.select().from(cards).all();
+  const activeRows = activeCards(allCards);
   const reviewRows = visibleReviews(
     db.select({ cardId: reviews.cardId, reviewedAt: reviews.reviewedAt }).from(reviews).all(),
     allCards,
@@ -356,6 +372,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?
       sourceId: card.sourceId,
       sourceCreatedAt: sourceById.get(card.sourceId)?.createdAt ?? card.createdAt,
       idx: card.idx,
+      own: card.kind === 'own',
     })),
     reviewRows,
     now,
@@ -363,7 +380,7 @@ export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?
   ).map((card) => card.id);
 
   const byId = new Map(cardRows.map((card) => [card.id, card]));
-  const active = activeFollowupStates(cardRows);
+  const active = activeFollowupStates(activeRows);
   const cardsOut: ReviewCard[] = [];
   const srs: ReviewQueueResult['srs'] = {};
   for (const id of queueIds) {
@@ -395,5 +412,41 @@ export function getReviewQueue(now = new Date(), db: Db = getDb(), remainingIds?
   }
 
   const counts = dueCounts(statsCards(cardRows), reviewRows, now, dailyNewLimit);
-  return { queue: cardsOut, nextDue: counts.dueTomorrow, srs };
+  return { queue: cardsOut, nextDue: counts.dueTomorrow, srs, due: counts.due };
+}
+
+function markedCount(rows: Card[]): number {
+  return rows.filter((card) =>
+    card.status === 'adopted' && card.markedAt !== null && card.pausedAt === null && card.deletedAt === null).length;
+}
+
+/** IF-10: all waiting cards, oldest mark first, same time by card ID. */
+export function getMarkedCards(db: Db = getDb()): ReviewCard[] {
+  ensureStartup(db);
+  const cardRows = db
+    .select()
+    .from(cards)
+    .where(and(eq(cards.status, 'adopted'), isNotNull(cards.markedAt)))
+    .orderBy(asc(cards.markedAt), asc(cards.id))
+    .all()
+    .filter((card) => card.pausedAt === null && card.deletedAt === null && card.markedAt !== null);
+  if (cardRows.length === 0) return [];
+  const allCards = db.select().from(cards).all();
+  const active = activeFollowupStates(activeCards(allCards));
+  const sourceRows = listSources(db);
+  const sourceById = new Map(sourceRows.map((source) => [source.id, source]));
+  const deckById = new Map(listDecks(db).map((deck) => [deck.id, deck]));
+  const sectionById = new Map(db.select().from(lessonSections).all().map((section) => [section.id, section]));
+  return cardRows.map((card) => {
+    const source = sourceById.get(card.sourceId);
+    const deck = source?.deckId ? deckById.get(source.deckId) : undefined;
+    const section = card.lessonSectionId ? sectionById.get(card.lessonSectionId) : undefined;
+    return {
+      ...cardView(card, masteryLevel(card), followupStatesFor(card, active)),
+      sourceId: card.sourceId,
+      deck: deck?.name ?? '',
+      section: section?.title ?? card.whereTitle ?? '',
+      sourceTitle: source?.title ?? '',
+    };
+  });
 }

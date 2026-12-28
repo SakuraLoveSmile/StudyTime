@@ -1,6 +1,51 @@
 import { expect, it } from 'vitest';
 import { t, zhCN } from './zh-CN';
 
+const p9 = {
+  "review.mark": "这张有问题",
+  "review.undo": "撤回",
+  "review.undo.key": "⌘Z",
+  "review.step.rated": "上一张评了「{{rating}}」",
+  "review.step.marked": "上一张标了「有问题」，复习完再处理",
+  "review.step.markedLast": "上一张标了「有问题」",
+  "review.step.undone": "已撤回「{{rating}}」，重新评一次",
+  "review.step.refused": "撤不回来了：后来又有别的改动",
+  "review.step.refusedDay": "撤不回来了：已经过了零点",
+  "review.step.undoFailed": "撤回失败，请重试",
+  "review.step.markFailed": "标记失败，请重试",
+  "review.step.markStale": "刚才那张没标上",
+  "review.more": "接着复习 {{count}} 张",
+  "review.more.failed": "打开失败，请重试",
+  "review.source.own": "自己写的 · {{source}}「{{section}}」",
+  "marked.title": "{{count}} 张卡等你处理",
+  "marked.hint": "处理完才会再出题",
+  "marked.said.edited": "改好了，已放回复习",
+  "marked.said.saved": "改好了",
+  "marked.said.back": "已放回复习",
+  "marked.said.deleted": "已删除",
+  "marked.said.gone": "这张卡已经在别处处理过了",
+  "marked.back": "放回复习",
+  "marked.back.failed": "放回失败，请重试",
+  "marked.pause": "暂停",
+  "marked.clear.title": "都处理完了",
+  "marked.none.title": "没有等你处理的卡",
+  "marked.none.body": "复习时遇到不对的卡，点「这张有问题」，就会排到这里。",
+  "today.marked.hint": "标了「有问题」，处理完才会再出题",
+  "today.marked.go": "去处理",
+  "lesson.write": "写一张卡",
+  "card.own": "自己写的",
+  "card.marked": "有问题",
+  "card.edit": "编辑卡片",
+  "card.write.where": "放进「{{source}}」的「{{section}}」，保存后直接进复习",
+  "card.write.pts": "要点（每行一条，可以不填）",
+  "card.write.deep": "深挖（可以不填）",
+  "card.edit.quote.missing": "引用未通过：原文中找不到这段引用，保存后课程页会标出来",
+  "card.save.gone": "保存失败：这张卡已经删掉了",
+  "card.write.sectionGone": "保存失败：这一节已经不在了。关掉后到别的节写，内容还在",
+  "card.write.sourceGone": "保存失败：这份资料已经删掉了",
+  "source.delete.own": "其中 {{count}} 张是你自己写的，重新导入也找不回来。",
+};
+
 const p0 = {
   "app.name": "时习",
   "app.mark": "习",
@@ -370,7 +415,7 @@ it('matches every copy key and literal space in the P0 and P1-01–P1-08 snapsho
     'lesson.pdf.errorHint': '可以重试，或返回课程继续学习。',
     'lesson.pdf.retry': '重试',
   };
-  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6, ...p7, ...p8 });
+  expect({ ...zhCN, 'date.weekdays': zhCN['date.weekdays'].join(',') }).toEqual({ ...p0, ...p1, ...p2, ...p3, ...p4, ...p5, ...p6, ...p7, ...p8, ...p9 });
 });
 
 it('substitutes every named variable and rejects a missing variable', () => {

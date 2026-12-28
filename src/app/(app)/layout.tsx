@@ -6,5 +6,5 @@ import { AppShell } from './AppShell';
 export const dynamic = 'force-dynamic';
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-  return <RootLayout><AppShell due={getDue()}>{children}</AppShell></RootLayout>;
+  return <RootLayout><AppShell base={{ due: getDue() }}>{children}</AppShell></RootLayout>;
 }

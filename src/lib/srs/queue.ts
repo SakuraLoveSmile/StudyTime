@@ -10,6 +10,7 @@ export interface QueueCard {
   sourceId: string;
   sourceCreatedAt: string;
   idx: number;
+  own?: boolean;
 }
 
 export interface QueueReview {
@@ -43,14 +44,18 @@ export function buildReviewQueue(
       a.id.localeCompare(b.id));
 
   const remaining = Math.max(0, dailyNewLimit - newCardsFirstRatedToday(reviews, now));
-  const newCards = cards
-    .filter((card) => card.status === 'adopted' && (card.state ?? 0) === 0)
+  const fresh = cards.filter((card) => card.status === 'adopted' && (card.state ?? 0) === 0);
+  const ownCards = fresh
+    .filter((card) => card.own === true)
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const otherCards = fresh
+    .filter((card) => card.own !== true)
     .toSorted((a, b) =>
       a.sourceCreatedAt.localeCompare(b.sourceCreatedAt) ||
       a.sourceId.localeCompare(b.sourceId) ||
       a.idx - b.idx ||
-      a.id.localeCompare(b.id))
-    .slice(0, remaining);
+      a.id.localeCompare(b.id));
+  const newCards = [...ownCards, ...otherCards].slice(0, remaining);
 
   return [...reviewsDue, ...newCards];
 }

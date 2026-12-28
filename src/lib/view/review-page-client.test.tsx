@@ -5,7 +5,7 @@ import type { ReviewPageSnapshot, ReviewSessionSnapshot } from '@/lib/srs/review
 import type { SrsCardFields } from '@/lib/srs/scheduler';
 import { ReviewPageClient } from '@/app/(app)/review/ReviewPageClient';
 
-vi.mock('@/app/actions/review', () => ({ rateReviewSession: vi.fn(), reconcileReviewSession: vi.fn(), bootstrapReviewSession: vi.fn() }));
+vi.mock('@/app/actions/review', () => ({ rateReviewSession: vi.fn(), markReviewSession: vi.fn(), undoReviewSession: vi.fn(), reconcileReviewSession: vi.fn(), bootstrapReviewSession: vi.fn() }));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...await importOriginal<typeof import('next/navigation')>(),
   usePathname: () => '/review',
@@ -53,7 +53,7 @@ describe('SPEC 5.16 review client preview fields', () => {
     const initial = {
       phase: 'active' as const,
       step: { sessionId: 'session-1', revision: 0, cardId: card.id },
-      card, fields: srsFields(), maxIntervalDays: 365 as const, index: 1, total: 1,
+      card, fields: srsFields(), maxIntervalDays: 365 as const, index: 1, total: 1, due: 1, last: null,
     };
     const rateAction = vi.fn(async () => ({
       ...initial, step: { ...initial.step, revision: 1 }, fields: {
@@ -81,7 +81,7 @@ describe('SPEC 5.16 review client preview fields', () => {
 
 const first: Extract<ReviewSessionSnapshot, { phase: 'active' }> = {
   phase: 'active', step: { sessionId: 'restore-1', revision: 0, cardId: card.id },
-  card, fields: srsFields(), maxIntervalDays: 365, index: 1, total: 3,
+  card, fields: srsFields(), maxIntervalDays: 365, index: 1, total: 3, due: 3, last: null,
 };
 const next = {
   ...first, step: { ...first.step, revision: 1, cardId: 'next' },
@@ -142,7 +142,7 @@ it('does not leave the completed card when only a routine read was queued during
 
   component.rerender(<ReviewPageClient initial={first} readAction={routineRead} rateAction={rateAction} />);
   await act(async () => {});
-  await act(async () => commit.resolve({ phase: 'done', done: { count: 3, good: 3, tomorrow: 1 } }));
+  await act(async () => commit.resolve({ phase: 'done', due: 0, last: null, marked: [], done: { count: 3, good: 3, tomorrow: 1 } }));
   expect(screen.getByTestId('rv-done')).toBeVisible();
   expect(readAction).toHaveBeenCalledTimes(1);
   expect(routineRead).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ it.each(['active', 'empty'] as const)(
   'reconciles a genuine history restore queued during the final score to the current %s view',
   async (phase) => {
     const commit = Promise.withResolvers<ReviewSessionSnapshot>();
-    const current: ReviewSessionSnapshot = phase === 'empty' ? { phase: 'empty', nextDue: 4 } : {
+    const current: ReviewSessionSnapshot = phase === 'empty' ? { phase: 'empty', due: 0, last: null, marked: [], nextDue: 4 } : {
       ...next, step: { ...next.step, sessionId: 'new-round', revision: 0 }, index: 1, total: 1,
     };
     const readAction = vi.fn<() => Promise<ReviewPageSnapshot>>()
@@ -163,7 +163,7 @@ it.each(['active', 'empty'] as const)(
     fireEvent.click(screen.getByTestId('rv-reveal'));
     fireEvent.click(screen.getAllByTestId('rv-rate').find((node) => node.dataset.rating === '3')!);
     persistedPageShow();
-    await act(async () => commit.resolve({ phase: 'done', done: { count: 3, good: 3, tomorrow: 1 } }));
+    await act(async () => commit.resolve({ phase: 'done', due: 0, last: null, marked: [], done: { count: 3, good: 3, tomorrow: 1 } }));
     await waitFor(() => expect(readAction).toHaveBeenCalledTimes(2));
     if (current.phase === 'active') {
       expect(screen.getByTestId('rv-q')).toHaveTextContent(current.card.q);
@@ -249,7 +249,7 @@ it('does not restore a typed or revealed answer with the browser back-forward ca
 });
 
 it('does not initialize browser identity or warn when the no-cookie projection is empty', async () => {
-  const empty = { phase: 'empty' as const, nextDue: 0 };
+  const empty = { phase: 'empty' as const, due: 0, last: null, marked: [], nextDue: 0 };
   const readAction = vi.fn(async () => empty);
   const initializeAction = vi.fn<() => Promise<ReviewSessionSnapshot>>()
     .mockRejectedValue(new Error('browser storage unavailable'));
@@ -262,7 +262,7 @@ it('does not initialize browser identity or warn when the no-cookie projection i
 });
 
 it('boots when history restores a formerly empty view and a card is now due', async () => {
-  const empty = { phase: 'empty' as const, nextDue: 0 };
+  const empty = { phase: 'empty' as const, due: 0, last: null, marked: [], nextDue: 0 };
   const readAction = vi.fn<() => Promise<ReviewPageSnapshot>>()
     .mockResolvedValueOnce(empty).mockResolvedValueOnce({ ...first, phase: 'boot', index: 1 })
     .mockResolvedValueOnce(first);
