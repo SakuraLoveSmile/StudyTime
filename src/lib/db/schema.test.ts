@@ -118,7 +118,7 @@ it('applies the additive session migration to an old library without changing it
   try {
     const cards = upgraded.$client.prepare('SELECT * FROM cards ORDER BY id').all() as Record<string, unknown>[];
     expect(cards.every((row) => row.marked_at === null)).toBe(true);
-    expect(cards.map(({ marked_at: _marked, ...rest }) => rest)).toEqual(before.cards);
+    expect(cards.map((row) => { const rest = { ...row }; delete rest.marked_at; return rest; })).toEqual(before.cards);
     expect(upgraded.$client.prepare('SELECT * FROM reviews ORDER BY id').all()).toEqual(before.reviews);
     const sessions = upgraded.$client.prepare('PRAGMA table_xinfo(review_sessions)').all() as { name: string }[];
     expect(sessions.map((column) => column.name)).toContain('last_step');

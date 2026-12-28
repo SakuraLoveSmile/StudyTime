@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase, type Db } from '@/lib/db/client';
 import { cards, lessonSections, sourceTexts } from '@/lib/db/schema';
-import { getCard, getSourceText, replaceSettings, saveOwnCard, setLesson } from '@/lib/db/repo';
+import { getCard, replaceSettings, saveOwnCard, setLesson } from '@/lib/db/repo';
 import { repairOrphanedLessonSections } from '@/lib/distill/lesson-links';
 import { searchCards } from '@/lib/db/search-repo';
 import { getReviewQueue, getLessonView } from '@/lib/view/live';
@@ -19,7 +19,6 @@ import type { ReviewSessionSnapshot } from './review-session-types';
 
 const a = reviewBrowserDigest('b83ace51-97d7-4d03-af6b-817bf4d64ee1')!;
 const now = new Date(2026, 11, 19, 14, 20);
-const nextDay = new Date(2026, 11, 20, 14, 20);
 let dir: string;
 let db: Db;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'shixi-review-extra-')); db = openDatabase(join(dir, 'test.db')); seedDemo(db, now); });
@@ -152,7 +151,10 @@ describe('P2-09 extra behavior assertions', () => {
     expect(getCard(id2, db)?.markedAt).toBeTruthy();
     handleMarkedCard(id2, 'paused', now, db);
     expect(getCard(id2, db)?.pausedAt).toBeTruthy();
-    handleMarkedCard(id2, 'deleted', now, db);
+    expect(handleMarkedCard(id2, 'deleted', now, db).outcome).toBe('gone');
+    expect(getCard(id2, db)?.deletedAt).toBeNull();
+    db.update(cards).set({ pausedAt: null, markedAt: now.toISOString() }).where(eq(cards.id, id2)).run();
+    expect(handleMarkedCard(id2, 'deleted', now, db).outcome).toBe('done');
     expect(getCard(id2, db)?.deletedAt).toBeTruthy();
     editAdoptedCard(id1, { q: 'Own edited', one: 'A', ptsText: '', deep: '', quote: '' }, now, db);
     expect(getCard(id1, db)?.q).toBe('Own edited');

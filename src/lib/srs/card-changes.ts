@@ -38,6 +38,9 @@ export function handleMarkedCard(
     if (how === 'deleted') {
       if (!card || card.deletedAt !== null) return { outcome: 'done', due: getDue(now, db) };
       if (card.status !== 'adopted') return { outcome: 'gone', due: getDue(now, db) };
+      if (card.markedAt === null || card.pausedAt !== null) {
+        return { outcome: 'gone', due: getDue(now, db) };
+      }
       softDeleteCard(card.sourceId, cardId, db);
       return { outcome: 'done', due: getDue(now, db) };
     }

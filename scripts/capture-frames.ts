@@ -11,7 +11,7 @@ import { browserSettings, portBase } from '../playwright.config';
 import { capturePage, dumpInventory, readHooks, saveInventory, type Inventory } from './capture-page';
 import { encodeBackup, encodeCsv } from '../src/lib/export/format';
 import {
-  capturePageState, frames, framesFrom, isReviewEditPackage, manifest, settingsFrames, settingsManifest,
+  capturePageState, frames, framesFrom, manifest, settingsFrames, settingsManifest,
   REVIEW_EDIT_HOVER_TARGETS, REVIEW_EDIT_MANAGEMENT_MODAL_STATES, REVIEW_EDIT_MANAGEMENT_MENU_STATES,
   type Frame,
 } from './frame-matrix';
@@ -45,7 +45,6 @@ const inventoryFiles = inventoryOut ? [inventoryOut]
   : dumpScript ? [join(copyTo ?? output, 'inventory.json')]
   : [...new Set([output, copyTo ?? output].map(dir => join(dir, 'inventory.json')))];
 const exportPackage = source.manifest.states.includes('backup-busy');
-const reviewEditPackage = isReviewEditPackage(source.manifest);
 const exportStates = new Set(['entry', 'backup-busy', 'backup-done', 'backup-fail', 'csv-busy', 'csv-done', 'csv-fail']);
 
 const managementModalStates = new Set([

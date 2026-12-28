@@ -245,7 +245,7 @@ describe('B-08 migration and index lifecycle', () => {
     expect(snapshot(db.$client, 'sources')).toBe(before.sources);
     const upgradedCards = db.$client.prepare('SELECT * FROM cards ORDER BY id').all() as Record<string, unknown>[];
     expect(upgradedCards.every((row) => row.marked_at === null)).toBe(true);
-    expect(JSON.stringify(upgradedCards.map(({ marked_at: _marked, ...rest }) => rest))).toBe(before.cards);
+    expect(JSON.stringify(upgradedCards.map((row) => { const rest = { ...row }; delete rest.marked_at; return rest; }))).toBe(before.cards);
     expect(snapshot(db.$client, 'lesson_sections')).toBe(before.lesson_sections);
     expect(snapshot(db.$client, 'reviews')).toBe(before.reviews);
     expect(db.$client.prepare('SELECT COUNT(*) AS count FROM "__drizzle_migrations"').get()).toEqual({
@@ -259,7 +259,7 @@ describe('B-08 migration and index lifecycle', () => {
     assertProjection(reopened.$client);
     const reopenedCards = reopened.$client.prepare('SELECT * FROM cards ORDER BY id').all() as Record<string, unknown>[];
     expect(reopenedCards.every((row) => row.marked_at === null)).toBe(true);
-    expect(JSON.stringify(reopenedCards.map(({ marked_at: _marked, ...rest }) => rest))).toBe(before.cards);
+    expect(JSON.stringify(reopenedCards.map((row) => { const rest = { ...row }; delete rest.marked_at; return rest; }))).toBe(before.cards);
   });
 
   it('B-08 rolls back a failed migration leaving source data and no partial projection', () => {

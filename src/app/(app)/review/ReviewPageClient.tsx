@@ -16,7 +16,6 @@ import {
 import type { Rating } from '@/lib/derive/review';
 import { stepText } from '@/lib/derive/review';
 import type { FollowupChipView } from '@/lib/followup/types';
-import { formatInt } from '@/lib/format/number';
 import type { ReviewStepView, ReviewView } from '@/lib/view/types';
 import { previewIntervals } from '@/lib/srs/scheduler';
 import { initializeReviewBrowser } from '@/lib/srs/review-browser-client';

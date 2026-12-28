@@ -135,7 +135,6 @@ test('S-FX-18 S-FX-19 S-FX-20 S-FX-21 S-FX-22 S-FX-32 lays out today and lesson 
   expect(go!.x + go!.width).toBeGreaterThan(notice!.x + notice!.width - 30);
 
   await frame(page, 'lesson-menu');
-  const head = await page.getByTestId('fx-sec-head').first().boundingBox();
   const write = page.getByTestId('fx-write').first();
   const writeBox = await write.boundingBox();
   const title = await page.getByTestId('ls-sec-title').first().boundingBox();
