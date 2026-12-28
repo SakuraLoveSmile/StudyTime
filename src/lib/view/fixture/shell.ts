@@ -1,6 +1,7 @@
 import type { Screen, ShellView } from '../types';
 import { data } from './data';
 import { isSettingsState, settingsFixture } from './settings';
+import { isReviewEditState, reviewEditShell } from './reviewEdit';
 
 const screens = {
   today: 'today', 'first-run': 'today', 'today-edge': 'today', 'today-empty-theme': 'today',
@@ -27,6 +28,7 @@ const screens = {
 } satisfies Record<string, Screen>;
 
 export function shellFixture(state: string): ShellView {
+  if (isReviewEditState(state)) return reviewEditShell(state);
   if (!Object.hasOwn(screens, state)) throw new Error(`Unknown frame state: ${state}`);
   if (isSettingsState(state)) return { screen: 'settings', due: settingsFixture(state).today.due };
   const empty = ['first-run', 'library-empty', 'review-done', 'review-empty'].includes(state);

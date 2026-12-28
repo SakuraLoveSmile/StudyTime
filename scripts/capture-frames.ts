@@ -41,18 +41,22 @@ const inventoryFiles = inventoryOut ? [inventoryOut]
   : dumpScript ? [join(copyTo ?? output, 'inventory.json')]
   : [...new Set([output, copyTo ?? output].map(dir => join(dir, 'inventory.json')))];
 const exportPackage = source.manifest.states.includes('backup-busy');
+const reviewEditPackage = source.manifest.states.includes('fix-list');
 const exportStates = new Set(['entry', 'backup-busy', 'backup-done', 'backup-fail', 'csv-busy', 'csv-done', 'csv-fail']);
 
 const managementModalStates = new Set([
   'lesson-delete-card', 'library-move-source', 'library-rename-deck', 'library-delete-source',
+  'fix-delete', 'edit-card', 'edit-missing', 'write-card', 'write-failed', 'write-gone', 'source-delete',
 ]);
-const managementMenuStates = new Set(['lesson-card-menu', 'library-source-menu']);
+const managementMenuStates = new Set(['lesson-card-menu', 'library-source-menu', 'lesson-menu', 'lesson-marked']);
 const hoverTargets: Record<string, [selector: string, owner: string]> = {
   today: ['[data-testid="sh-nav-item"][data-target="import"]', 'Shell'],
   library: ['[data-testid="lb-row"]', 'LibraryScreen'],
   results: ['[data-testid="ps-row"]', 'LibraryScreen'],
   'lesson-read': ['[data-testid="ls-card-head"]', 'LessonScreen'],
   'review-answer': ['[data-testid="rv-rate"][data-rating="3"]', 'ReviewScreen'],
+  'today-marked': ['[data-testid="fx-notice"]', 'TodayScreen'],
+  'lesson-menu': ['[data-testid="fx-menu-edit"]', 'LessonScreen'],
 };
 
 async function clearSearchLessonFocus(page: Page) {
@@ -80,7 +84,7 @@ async function capture(browser: Browser, frame: Frame) {
   const routeControl: { release: (() => void) | null } = { release: null };
   try {
     await page.clock.setFixedTime(new Date(2026, 11, 3, 9));
-    const pageState = exportState ? 'settings-default' : frame.state;
+    const pageState = exportState ? 'settings-default' : reviewEditPackage ? `fx-${frame.state}` : frame.state;
     const search = new URLSearchParams({ state: pageState, w: String(width) });
     if (scaleParam !== null) search.set('scale', scaleParam);
     const sourceParam = params.get('source');
@@ -157,7 +161,7 @@ async function capture(browser: Browser, frame: Frame) {
     // Dialog frames lock the page scroll, so they are compared at viewport size.
     if (frame.state.startsWith('import-edit') || managementModalStates.has(frame.state)) {
       // Wait for hydration/focus, then drop focus for the shot only; frames do not draw focus (SPEC §3).
-      if (frame.state.startsWith('import-edit')) await page.getByTestId('ed-dialog').waitFor({ state: 'visible' });
+      if (frame.state.startsWith('import-edit') || frame.state.startsWith('edit-') || frame.state.startsWith('write-')) await page.getByTestId('ed-dialog').waitFor({ state: 'visible' });
       else await page.locator('[role="dialog"]').waitFor({ state: 'visible' });
       await page.waitForTimeout(50);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

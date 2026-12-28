@@ -10,9 +10,11 @@ import { followupImportFixture, followupLessonFixture, followupLibraryFixture, f
 import { manageFixture } from './manage';
 import { isSettingsState, settingsFixture } from './settings';
 import { isSearchFrameState, searchFrameFixture, searchLessonFixture, searchLibraryView } from './search';
+import { isReviewEditState, reviewEditFixture } from './reviewEdit';
 
 export function fixtureView(state: string, options: { scale?: number; source?: string } = {}): FrameView {
   const shell = shellFixture(state);
+  if (isReviewEditState(state)) return { shell, ...reviewEditFixture(state) };
   if (isSettingsState(state)) {
     return { shell, settings: settingsFixture(state, options.scale) };
   }

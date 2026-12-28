@@ -1,0 +1,1031 @@
+{
+ "base": "47ffeab on wp/fix-20261219-review-resume (same src and drizzle as the 2026-12-19 build)",
+ "now": {
+  "date": "12 月 24 日 · 周四"
+ },
+ "decks": [
+  {
+   "name": "Redis",
+   "cards": 19,
+   "mastery": 63
+  },
+  {
+   "name": "计算机网络",
+   "cards": 24,
+   "mastery": 83
+  },
+  {
+   "name": "Java 并发",
+   "cards": 23,
+   "mastery": 39
+  },
+  {
+   "name": "React",
+   "cards": 16,
+   "mastery": 25
+  }
+ ],
+ "today": {
+  "due": 21,
+  "reviewCount": 16,
+  "newCount": 5,
+  "minutes": 11,
+  "streak": 12,
+  "heat": "1022210222102221022210222102221022210222102221022210222102221022210222102221022210222102221022210220112113112111",
+  "forecast": [
+   [
+    "今天",
+    21
+   ],
+   [
+    "周五",
+    18
+   ],
+   [
+    "周六",
+    8
+   ],
+   [
+    "周日",
+    8
+   ],
+   [
+    "周一",
+    6
+   ],
+   [
+    "周二",
+    6
+   ],
+   [
+    "周三",
+    5
+   ]
+  ],
+  "recent": [
+   {
+    "title": "Redis 高频面试题 30 问",
+    "kind": "网页",
+    "cards": 19,
+    "status": "review",
+    "label": "待审 1"
+   },
+   {
+    "title": "TCP 连接管理图解",
+    "kind": "网页",
+    "cards": 8,
+    "status": "ready",
+    "label": "已就绪"
+   },
+   {
+    "title": "深入理解 JVM 第 3 章.pdf",
+    "kind": "PDF",
+    "cards": 11,
+    "status": "ready",
+    "label": "已就绪"
+   }
+  ]
+ },
+ "library": [
+  {
+   "deck": "Redis",
+   "cards": 19,
+   "mastery": 63,
+   "items": [
+    {
+     "title": "Redis 高频面试题 30 问",
+     "kind": "网页",
+     "cards": 19,
+     "date": "12 月 23 日",
+     "status": "review",
+     "label": "待审 1"
+    }
+   ]
+  },
+  {
+   "deck": "计算机网络",
+   "cards": 24,
+   "mastery": 83,
+   "items": [
+    {
+     "title": "TCP 连接管理图解",
+     "kind": "网页",
+     "cards": 8,
+     "date": "12 月 22 日",
+     "status": "ready",
+     "label": "已就绪"
+    },
+    {
+     "title": "HTTP 缓存机制详解",
+     "kind": "网页",
+     "cards": 8,
+     "date": "12 月 20 日",
+     "status": "ready",
+     "label": "已就绪"
+    },
+    {
+     "title": "计算机网络速记",
+     "kind": "文本",
+     "cards": 8,
+     "date": "12 月 18 日",
+     "status": "ready",
+     "label": "已就绪"
+    }
+   ]
+  },
+  {
+   "deck": "Java 并发",
+   "cards": 24,
+   "mastery": 38,
+   "items": [
+    {
+     "title": "深入理解 JVM 第 3 章.pdf",
+     "kind": "PDF",
+     "cards": 11,
+     "date": "12 月 21 日",
+     "status": "ready",
+     "label": "已就绪"
+    },
+    {
+     "title": "Java 并发 AQS 源码笔记",
+     "kind": "文本",
+     "cards": 13,
+     "date": "12 月 16 日",
+     "status": "ready",
+     "label": "已就绪",
+     "own": 1
+    }
+   ]
+  },
+  {
+   "deck": "React",
+   "cards": 16,
+   "mastery": 25,
+   "items": [
+    {
+     "title": "React 状态管理清单",
+     "kind": "网页",
+     "cards": 16,
+     "date": "12 月 17 日",
+     "status": "ready",
+     "label": "已就绪"
+    }
+   ]
+  }
+ ],
+ "todayClear": {
+  "due": 0,
+  "tomorrow": 22,
+  "streak": 12,
+  "heat": "1022210222102221022210222102221022210222102221022210222102221022210222102221022210222102221022210220112113112112",
+  "forecast": [
+   [
+    "今天",
+    0
+   ],
+   [
+    "周五",
+    22
+   ],
+   [
+    "周六",
+    8
+   ],
+   [
+    "周日",
+    11
+   ],
+   [
+    "周一",
+    6
+   ],
+   [
+    "周二",
+    6
+   ],
+   [
+    "周三",
+    5
+   ]
+  ],
+  "recent": [
+   {
+    "title": "Redis 高频面试题 30 问",
+    "kind": "网页",
+    "cards": 19,
+    "status": "review",
+    "label": "待审 1"
+   },
+   {
+    "title": "TCP 连接管理图解",
+    "kind": "网页",
+    "cards": 8,
+    "status": "ready",
+    "label": "已就绪"
+   },
+   {
+    "title": "深入理解 JVM 第 3 章.pdf",
+    "kind": "PDF",
+    "cards": 11,
+    "status": "ready",
+    "label": "已就绪"
+   }
+  ]
+ },
+ "lesson": {
+  "deck": "Java 并发",
+  "title": "Java 并发 AQS 源码笔记",
+  "src": "来源 粘贴的正文 · 知识文章 · 12 月 16 日导入",
+  "summary": [
+   "Java 并发的核心概念与常见问题整理。",
+   "先理解并发基础，再掌握锁与队列与JVM。",
+   "结合项目中的实际配置与边界条件复习。"
+  ],
+  "mastery": [
+   0,
+   11,
+   1
+  ],
+  "sections": [
+   {
+    "id": "s1",
+    "title": "并发基础",
+    "cards": [
+     {
+      "id": "java-size",
+      "q": "这份 Java 并发编程面渣逆袭资料的篇幅和题量是多少？",
+      "diff": 1,
+      "mastery": 1
+     },
+     {
+      "id": "s1-2",
+      "q": "垃圾回收的核心原理是什么？",
+      "diff": 3,
+      "mastery": 1
+     },
+     {
+      "id": "s1-3",
+      "q": "ForkJoin的核心原理是什么？",
+      "diff": 3,
+      "mastery": 1
+     },
+     {
+      "id": "s1-4",
+      "q": "Atomic 类的核心原理是什么？",
+      "diff": 3,
+      "mastery": 1
+     },
+     {
+      "id": "s1-5",
+      "q": "volatile的核心原理是什么？",
+      "diff": 3,
+      "mastery": 1
+     }
+    ]
+   },
+   {
+    "id": "s2",
+    "title": "锁与队列",
+    "cards": [
+     {
+      "id": "s2-1",
+      "q": "类加载的核心原理是什么？",
+      "diff": 1,
+      "mastery": 1
+     },
+     {
+      "id": "s2-2",
+      "q": "阻塞队列的核心原理是什么？",
+      "diff": 1,
+      "mastery": 1
+     },
+     {
+      "id": "s2-3",
+      "q": "AQS的核心原理是什么？",
+      "diff": 1,
+      "mastery": 1
+     },
+     {
+      "id": "s2-4",
+      "q": "synchronized的核心原理是什么？",
+      "diff": 1,
+      "mastery": 0
+     }
+    ]
+   },
+   {
+    "id": "s3",
+    "title": "JVM",
+    "cards": [
+     {
+      "id": "s3-1",
+      "q": "虚拟线程的核心原理是什么？",
+      "diff": 2,
+      "mastery": 1
+     },
+     {
+      "id": "s3-2",
+      "q": "ReentrantLock的核心原理是什么？",
+      "diff": 2,
+      "mastery": 1
+     },
+     {
+      "id": "s3-3",
+      "q": "线程池的核心原理是什么？",
+      "diff": 2,
+      "mastery": 1
+     }
+    ]
+   }
+  ]
+ },
+ "cards": {
+  "java-size": {
+   "deck": "Java 并发",
+   "sec": "并发基础",
+   "src": "Java 并发 AQS 源码笔记",
+   "where": "第 1 节「并发基础」",
+   "q": "这份 Java 并发编程面渣逆袭资料的篇幅和题量是多少？",
+   "one": "全文约 3 万字、60 道题，分 12 个章节。",
+   "pts": [
+    "约 3 万字",
+    "60 道题",
+    "12 个章节"
+   ],
+   "deep": "资料开头给出了字数、题量和章节数。",
+   "fu": [
+    "这份资料适合什么阶段看？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "3 天",
+    "8 天",
+    "15 天"
+   ],
+   "quote": "全文约 3 万字，共 60 道题"
+  },
+  "rdb": {
+   "deck": "Redis",
+   "sec": "基础",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 1 节「基础」",
+   "q": "Redis 持久化的核心原理是什么？",
+   "one": "RDB 是快照，AOF 是命令日志，混合持久化把两者结合。",
+   "pts": [
+    "RDB 是快照，AOF 是命令日志，混合持久化把两者结合。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，RDB 是快照，AOF 是命令日志，混合持久化把两者结合。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 持久化有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 个月",
+    "2 个月",
+    "4 个月"
+   ],
+   "quote": "RDB 是快照，AOF 是命令日志，混合持久化把两者结合。"
+  },
+  "bigkey": {
+   "deck": "Redis",
+   "sec": "缓存治理",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 3 节「缓存治理」",
+   "q": "Redis 大 key的核心原理是什么？",
+   "one": "大 key 会阻塞事件循环，应拆分并异步删除。",
+   "pts": [
+    "大 key 会阻塞事件循环，应拆分并异步删除。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，大 key 会阻塞事件循环，应拆分并异步删除。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 大 key有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "15 天",
+    "1 个月",
+    "2 个月"
+   ],
+   "quote": "大 key 会阻塞事件循环，应拆分并异步删除。"
+  },
+  "tx": {
+   "deck": "Redis",
+   "sec": "持久化",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 2 节「持久化」",
+   "q": "Redis 事务的核心原理是什么？",
+   "one": "MULTI/EXEC 把命令排队执行，但不支持回滚。",
+   "pts": [
+    "MULTI/EXEC 把命令排队执行，但不支持回滚。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，MULTI/EXEC 把命令排队执行，但不支持回滚。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 事务有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 个月",
+    "2 个月",
+    "4 个月"
+   ],
+   "quote": "MULTI/EXEC 把命令排队执行，但不支持回滚。"
+  },
+  "repl": {
+   "deck": "Redis",
+   "sec": "持久化",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 2 节「持久化」",
+   "q": "Redis 主从复制的核心原理是什么？",
+   "one": "从库通过全量同步和增量命令流保持与主库一致。",
+   "pts": [
+    "从库通过全量同步和增量命令流保持与主库一致。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，从库通过全量同步和增量命令流保持与主库一致。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 主从复制有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "4 个月",
+    "8 个月",
+    "1 年"
+   ],
+   "quote": "从库通过全量同步和增量命令流保持与主库一致。"
+  },
+  "sentinel": {
+   "deck": "Redis",
+   "sec": "缓存治理",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 3 节「缓存治理」",
+   "q": "Redis 哨兵的核心原理是什么？",
+   "one": "哨兵监控主从、投票判定故障并完成自动切换。",
+   "pts": [
+    "哨兵监控主从、投票判定故障并完成自动切换。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，哨兵监控主从、投票判定故障并完成自动切换。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 哨兵有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 年",
+    "1 年",
+    "1 年"
+   ],
+   "quote": "哨兵监控主从、投票判定故障并完成自动切换。"
+  },
+  "cluster": {
+   "deck": "Redis",
+   "sec": "基础",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 1 节「基础」",
+   "q": "Redis 集群分片的核心原理是什么？",
+   "one": "键空间被划分为 16384 个槽，客户端按槽路由到节点。",
+   "pts": [
+    "键空间被划分为 16384 个槽，客户端按槽路由到节点。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，键空间被划分为 16384 个槽，客户端按槽路由到节点。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 集群分片有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "2 个月",
+    "4 个月",
+    "8 个月"
+   ],
+   "quote": "键空间被划分为 16384 个槽，客户端按槽路由到节点。"
+  },
+  "penetrate": {
+   "deck": "Redis",
+   "sec": "持久化",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 2 节「持久化」",
+   "q": "缓存穿透的核心原理是什么？",
+   "one": "缓存空值配合布隆过滤器拦截不存在的键。",
+   "pts": [
+    "缓存空值配合布隆过滤器拦截不存在的键。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，缓存空值配合布隆过滤器拦截不存在的键。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "缓存穿透有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "8 个月",
+    "1 年",
+    "1 年"
+   ],
+   "quote": "缓存空值配合布隆过滤器拦截不存在的键。"
+  },
+  "avalanche": {
+   "deck": "Redis",
+   "sec": "缓存治理",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 3 节「缓存治理」",
+   "q": "缓存雪崩的核心原理是什么？",
+   "one": "给过期时间加随机抖动，并对关键数据做限流降级。",
+   "pts": [
+    "给过期时间加随机抖动，并对关键数据做限流降级。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，给过期时间加随机抖动，并对关键数据做限流降级。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "缓存雪崩有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 个月",
+    "2 个月",
+    "4 个月"
+   ],
+   "quote": "给过期时间加随机抖动，并对关键数据做限流降级。"
+  },
+  "breakdown": {
+   "deck": "Redis",
+   "sec": "基础",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 1 节「基础」",
+   "q": "缓存击穿的核心原理是什么？",
+   "one": "热点 key 用互斥锁或逻辑过期避免同时回源。",
+   "pts": [
+    "热点 key 用互斥锁或逻辑过期避免同时回源。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，热点 key 用互斥锁或逻辑过期避免同时回源。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "缓存击穿有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "8 个月",
+    "1 年",
+    "1 年"
+   ],
+   "quote": "热点 key 用互斥锁或逻辑过期避免同时回源。"
+  },
+  "lock": {
+   "deck": "Redis",
+   "sec": "持久化",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 2 节「持久化」",
+   "q": "Redis 分布式锁的核心原理是什么？",
+   "one": "用 SET NX PX 加锁，用 Lua 脚本校验持有者后释放。",
+   "pts": [
+    "用 SET NX PX 加锁，用 Lua 脚本校验持有者后释放。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，用 SET NX PX 加锁，用 Lua 脚本校验持有者后释放。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 分布式锁有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "2 个月",
+    "4 个月",
+    "8 个月"
+   ],
+   "quote": "用 SET NX PX 加锁，用 Lua 脚本校验持有者后释放。"
+  },
+  "expire": {
+   "deck": "Redis",
+   "sec": "缓存治理",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 3 节「缓存治理」",
+   "q": "Redis 过期策略的核心原理是什么？",
+   "one": "惰性删除加定期抽样删除，二者配合清理过期键。",
+   "pts": [
+    "惰性删除加定期抽样删除，二者配合清理过期键。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，惰性删除加定期抽样删除，二者配合清理过期键。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 过期策略有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 年",
+    "1 年",
+    "1 年"
+   ],
+   "quote": "惰性删除加定期抽样删除，二者配合清理过期键。"
+  },
+  "pipe": {
+   "deck": "Redis",
+   "sec": "缓存治理",
+   "src": "Redis 高频面试题 30 问",
+   "where": "第 3 节「缓存治理」",
+   "q": "Redis 管道的核心原理是什么？",
+   "one": "Pipeline 批量发送命令，减少往返次数。",
+   "pts": [
+    "Pipeline 批量发送命令，减少往返次数。",
+    "先说明结论，再补充实现细节与边界条件。",
+    "结合版本与配置验证行为。"
+   ],
+   "deep": "在Redis场景中，Pipeline 批量发送命令，减少往返次数。 需要结合具体版本、配置和负载特征来理解。",
+   "fu": [
+    "Redis 管道有哪些常见误区？"
+   ],
+   "intervals": [
+    "10 分钟",
+    "1 天",
+    "3 天",
+    "8 天"
+   ],
+   "quote": "Pipeline 批量发送命令，减少往返次数。"
+  },
+  "own-reject": {
+   "own": true,
+   "deck": "Java 并发",
+   "sec": "锁与队列",
+   "src": "Java 并发 AQS 源码笔记",
+   "where": "",
+   "q": "线程池拒绝策略有哪几种？什么时候会触发？",
+   "one": "队列满了、线程数也到了上限就触发。默认的 AbortPolicy 抛异常，另外三种是调用者自己执行、直接丢弃、丢弃队列里最旧的。",
+   "pts": [],
+   "deep": "",
+   "fu": [],
+   "intervals": [
+    "10 分钟",
+    "1 天",
+    "3 天",
+    "8 天"
+   ]
+  },
+  "long": {
+   "deck": "计算机网络",
+   "sec": "传输层",
+   "src": "计算机网络：自顶向下方法 第 3 章（含课后习题、作者勘误与 2026 年补充的 QUIC 章节）.pdf",
+   "where": "第 214 页",
+   "q": "在高带宽时延积的长肥网络里，如果接收方通告窗口没有开启窗口缩放选项，发送方的吞吐量上限由什么决定？请结合 65535 字节的窗口字段、往返时延和带宽时延积说明，并比较开启窗口缩放前后，同一条 200 毫秒跨洋链路上单个连接能跑到多少？",
+   "one": "上限等于窗口除以往返时延：65535 字节 ÷ 0.2 秒，约 2.6 Mbps，和链路带宽无关；开启窗口缩放以后，窗口最大可以到 1 GiB，上限才由链路带宽和拥塞窗口决定。",
+   "pts": [],
+   "deep": "",
+   "fu": [],
+   "intervals": [
+    "10 分钟",
+    "1 天",
+    "3 天",
+    "8 天"
+   ],
+   "quote": "上限等于窗口除以往返时延：65535 字节 ÷ 0.2 秒，约 2.6 Mbps，和链路带宽无关；开启窗口缩放以后，窗口最大可以到 1 GiB，上限才由链路带宽和拥塞窗口决定。"
+  }
+ },
+ "states": {
+  "review-question": {
+   "due": 24,
+   "card": "java-size",
+   "index": 1,
+   "total": 24
+  },
+  "review-answer": {
+   "due": 24,
+   "card": "java-size",
+   "index": 1,
+   "total": 24,
+   "shown": true
+  },
+  "review-rated": {
+   "due": 23,
+   "card": "rdb",
+   "index": 2,
+   "total": 24,
+   "step": {
+    "state": "rated",
+    "rating": "秒答"
+   }
+  },
+  "review-undone": {
+   "due": 24,
+   "card": "java-size",
+   "index": 1,
+   "total": 24,
+   "shown": true,
+   "step": {
+    "state": "undone",
+    "rating": "秒答"
+   }
+  },
+  "review-marked": {
+   "due": 23,
+   "card": "rdb",
+   "index": 1,
+   "total": 23,
+   "step": {
+    "state": "marked"
+   }
+  },
+  "review-refused": {
+   "due": 23,
+   "card": "rdb",
+   "index": 2,
+   "total": 24,
+   "step": {
+    "state": "refused"
+   }
+  },
+  "review-undo-failed": {
+   "due": 23,
+   "card": "rdb",
+   "index": 2,
+   "total": 24,
+   "step": {
+    "state": "undo-failed",
+    "rating": "秒答"
+   }
+  },
+  "review-mark-failed": {
+   "due": 23,
+   "card": "rdb",
+   "index": 2,
+   "total": 24,
+   "shown": true,
+   "step": {
+    "state": "mark-failed",
+    "last": {
+     "state": "rated",
+     "rating": "秒答"
+    }
+   }
+  },
+  "review-own": {
+   "due": 6,
+   "card": "own-reject",
+   "index": 20,
+   "total": 25,
+   "shown": true,
+   "step": {
+    "state": "rated",
+    "rating": "记得"
+   }
+  },
+  "done-marked": {
+   "due": 0,
+   "done": [
+    21,
+    16,
+    22
+   ],
+   "step": {
+    "state": "rated",
+    "rating": "记得"
+   },
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ]
+  },
+  "done-cleared": {
+   "due": 2,
+   "done": [
+    21,
+    16,
+    22
+   ],
+   "step": {
+    "state": "rated",
+    "rating": "记得"
+   },
+   "marked": [],
+   "handled": true
+  },
+  "done-plain": {
+   "due": 0,
+   "done": [
+    24,
+    18,
+    21
+   ],
+   "step": {
+    "state": "rated",
+    "rating": "记得"
+   }
+  },
+  "done-more": {
+   "due": 1,
+   "done": [
+    24,
+    17,
+    21
+   ],
+   "step": {
+    "state": "rated",
+    "rating": "忘了"
+   }
+  },
+  "done-more-failed": {
+   "due": 1,
+   "done": [
+    24,
+    17,
+    21
+   ],
+   "step": {
+    "state": "rated",
+    "rating": "忘了"
+   },
+   "openFailed": true
+  },
+  "done-empty": {
+   "due": 0,
+   "nextDue": 22,
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ]
+  },
+  "done-all-marked": {
+   "due": 0,
+   "nextDue": 22,
+   "step": {
+    "state": "marked-last"
+   },
+   "marked": [
+    "bigkey",
+    "tx"
+   ]
+  },
+  "done-next": {
+   "due": 1,
+   "nextDue": 22,
+   "step": {
+    "state": "marked-last"
+   },
+   "marked": [
+    "bigkey",
+    "own-reject"
+   ]
+  },
+  "fix-list": {
+   "due": 21,
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ]
+  },
+  "fix-said": {
+   "due": 22,
+   "marked": [
+    "java-size",
+    "tx"
+   ],
+   "handled": true,
+   "said": {
+    "how": "edited",
+    "before": "tx"
+   }
+  },
+  "fix-edge": {
+   "due": 21,
+   "marked": [
+    "long",
+    "own-reject",
+    "java-size",
+    "bigkey",
+    "tx",
+    "repl",
+    "sentinel",
+    "cluster",
+    "penetrate",
+    "avalanche",
+    "breakdown",
+    "lock"
+   ],
+   "failed": {
+    "id": "own-reject",
+    "action": "pause"
+   },
+   "handled": true,
+   "said": {
+    "how": "back",
+    "before": "sentinel"
+   }
+  },
+  "fix-delete": {
+   "due": 21,
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ],
+   "dialog": "delete",
+   "target": "java-size"
+  },
+  "fix-cleared": {
+   "due": 22,
+   "marked": [],
+   "handled": true
+  },
+  "fix-empty": {
+   "due": 0,
+   "marked": []
+  },
+  "today-marked": {
+   "due": 21,
+   "waiting": 3
+  },
+  "today-clear": {
+   "due": 0,
+   "waiting": 3
+  },
+  "lesson-menu": {
+   "due": 24,
+   "open": "java-size",
+   "menu": "java-size"
+  },
+  "lesson-marked": {
+   "due": 23,
+   "open": "java-size",
+   "menu": "java-size",
+   "markedCard": "java-size"
+  },
+  "lesson-own": {
+   "due": 25,
+   "open": "own-reject",
+   "own": "own-reject"
+  },
+  "edit-card": {
+   "due": 21,
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ],
+   "dialog": "edit",
+   "target": "bigkey",
+   "edited": true
+  },
+  "edit-missing": {
+   "due": 21,
+   "marked": [
+    "java-size",
+    "bigkey",
+    "tx"
+   ],
+   "dialog": "edit",
+   "target": "bigkey",
+   "edited": true,
+   "missing": true
+  },
+  "write-card": {
+   "due": 24,
+   "dialog": "write",
+   "section": "锁与队列"
+  },
+  "write-failed": {
+   "due": 24,
+   "dialog": "write",
+   "section": "锁与队列",
+   "filled": true,
+   "failed": true
+  },
+  "write-gone": {
+   "due": 24,
+   "dialog": "write",
+   "section": "锁与队列",
+   "filled": true,
+   "failed": true,
+   "gone": true,
+   "retitled": {
+    "锁与队列": "同步器与线程池"
+   }
+  },
+  "source-delete": {
+   "due": 25,
+   "dialog": "source"
+  }
+ },
+ "edited": {
+  "q": "什么是大 key？怎么发现，怎么处理？",
+  "one": "大 key 会阻塞事件循环，应拆分并异步删除。",
+  "pts": [
+   "String 超过 10 KB，或者集合元素超过 5000 个",
+   "用 redis-cli --bigkeys 或 MEMORY USAGE 找",
+   "拆成多个小 key，删除时用 UNLINK"
+  ],
+  "deep": "在Redis场景中，大 key 会阻塞事件循环，应拆分并异步删除。 需要结合具体版本、配置和负载特征来理解。",
+  "quote": "大 key 会阻塞事件循环，应拆分并异步删除。",
+  "badQuote": "大 key 会拖慢整个实例，要拆开，删除时用 UNLINK。"
+ }
+}
