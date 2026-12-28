@@ -7,6 +7,7 @@ import { t, type CopyKey } from '@/copy/zh-CN';
 import { DeepText } from '@/components/search/DeepText';
 import { HighlightedText } from '@/components/search/HighlightedText';
 import type { CardView, LessonOpen } from '@/lib/view/types';
+import { answerTabs } from '@/lib/derive/lesson';
 import type {
   FollowupActionResult,
   FollowupChipState,
@@ -16,7 +17,6 @@ import type {
 import styles from './AnswerBlock.module.css';
 
 type Tab = LessonOpen['tab'];
-const tabs = ['one', 'pts', 'deep'] as const;
 const reasonKeys: Record<FollowupFailReason, CopyKey> = {
   noKey: 'source.reason.noKey',
   network: 'followup.reason.network',
@@ -53,6 +53,8 @@ export function AnswerBlock({
   const [chips, setChips] = useState<FollowupChipView[]>(() => card.followups.map((_, index) =>
     card.followupStates?.[index] ?? { state: 'idle' }));
   const id = useId();
+  const tabs = answerTabs(card);
+  const active: Tab = tabs.includes(selected) ? selected : 'one';
 
   async function generate(index: number) {
     const current = chips[index];
@@ -72,24 +74,29 @@ export function AnswerBlock({
     if (result.state !== 'failed') onStateChange?.(card.id, index, chip);
   }
 
+  const paneContent = <>
+    {active === 'one' && <p><HighlightedText text={card.one} tokens={highlightTokens} /></p>}
+    {active === 'pts' && <ol>{card.pts.map((point, i) => <li key={i}><HighlightedText text={point} tokens={highlightTokens} /></li>)}</ol>}
+    {active === 'deep' && <p><DeepText text={card.deep} tokens={highlightTokens} /></p>}
+  </>;
   return <>
-    <div className={styles.tabs} role="tablist" aria-label={card.q} data-testid="an-tabs">
+    {tabs.length > 1 && <div className={styles.tabs} role="tablist" aria-label={card.q} data-testid="an-tabs">
       {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={id + tab}
-        aria-controls={id + 'panel'} aria-selected={tab === selected} tabIndex={tab === selected ? 0 : -1}
+        aria-controls={id + 'panel'} aria-selected={tab === active} tabIndex={tab === active ? 0 : -1}
         data-testid="an-tab" data-tab={tab} onClick={() => setSelected(tab)}
         onKeyDown={event => {
           if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
           event.preventDefault();
-          const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+          const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]!;
           setSelected(next);
           document.getElementById(id + next)?.focus();
         }}>{t(`answer.tab.${tab}`)}</button>)}
-    </div>
-    <div className={styles.pane} role="tabpanel" tabIndex={0} id={id + 'panel'} aria-labelledby={id + selected} data-testid="an-pane" data-pane={selected}>
-      {selected === 'one' && <p><HighlightedText text={card.one} tokens={highlightTokens} /></p>}
-      {selected === 'pts' && <ol>{card.pts.map((point, i) => <li key={i}><HighlightedText text={point} tokens={highlightTokens} /></li>)}</ol>}
-      {selected === 'deep' && <p><DeepText text={card.deep} tokens={highlightTokens} /></p>}
-    </div>
+    </div>}
+    {tabs.length > 1
+      ? <div className={styles.pane} role="tabpanel" tabIndex={0} id={id + 'panel'} aria-labelledby={id + active} data-testid="an-pane" data-pane={active}>
+        {paneContent}
+      </div>
+      : <div className={styles.pane} data-testid="an-pane" data-pane="one">{paneContent}</div>}
     {card.followups.length > 0 && <div className={styles.followups} data-testid="an-fu">
       <span className={styles.label} data-testid="an-fu-label">{t('answer.followups')}</span>
       {card.followups.map((question, index) => {

@@ -36,7 +36,9 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
   // Mount the answer on first open, then keep its tab state through collapses.
   const [state, setState] = useState<'unopened' | 'open' | 'closed'>(initialOpen ? 'open' : 'unopened');
   const [sourceOpen, setSourceOpen] = useState(initialOpen?.source ?? false);
-  const [paused, setPaused] = useState(card.paused);
+  const [localPaused, setLocalPaused] = useState({ base: card.paused, value: card.paused });
+  const paused = localPaused.base === card.paused ? localPaused.value : card.paused;
+  const marked = card.marked === true && !paused;
   const router = useRouter();
   const open = state === 'open';
   const isSearch = search !== undefined;
@@ -50,7 +52,7 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
         : <p><HighlightedText text={card.one} tokens={highlightTokens} /></p>
     : null;
   return <div className={`${styles.card} ${isTarget ? styles.target : ''}`} data-testid="ls-card" data-card={card.id} data-open={open}
-    data-paused={paused ? 'true' : undefined} data-search-target={isTarget ? 'true' : undefined}>
+    data-paused={paused ? 'true' : undefined} data-marked={marked ? 'true' : undefined} data-search-target={isTarget ? 'true' : undefined}>
     {isTarget && <div className={styles.matchNote} data-testid="ps-target-badge"><TargetBadgeIcon /><span>{t('search.lesson.located')}</span></div>}
     <button type="button" className={`${styles.head} ${isSearch ? styles.searchCardHead : ''}`} aria-expanded={open} data-testid="ls-card-head" data-act="expand"
       onClick={() => setState(open ? 'closed' : 'open')}>
@@ -58,8 +60,12 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
       {isSearch
         ? <span className={styles.searchToggle}>{t(open ? 'search.lesson.collapse' : 'search.lesson.expand')}</span>
         : <span className={styles.side}>
-          {paused && <span className={styles.paused} data-testid="mg-card-paused">{t('card.paused')}</span>}
-          <span className={styles.dots} data-testid="ls-card-diff" data-value={card.difficulty}>{difficultyDots(card.difficulty)}</span>
+          {paused
+            ? <span className={styles.paused} data-testid="mg-card-paused">{t('card.paused')}</span>
+            : marked && <span className={styles.paused} data-testid="fx-card-marked">{t('card.marked')}</span>}
+          {card.own
+            ? <span className={styles.own} data-testid="fx-own">{t('card.own')}</span>
+            : <span className={styles.dots} data-testid="ls-card-diff" data-value={card.difficulty}>{difficultyDots(card.difficulty)}</span>}
           <span className={mastery.chip} data-testid="ls-card-mast" data-level={card.level}>{masteryText(card.level)}</span>
         </span>}
     </button>
@@ -68,13 +74,13 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
       : state !== 'unopened' && <div className={styles.body} hidden={!open} data-testid="ls-card-body">
         <AnswerBlock card={card} sourceId={view.sourceId} initialTab={initialOpen?.tab} highlightTokens={highlightTokens} />
         <div className={styles.actions}>
-          <button type="button" className={styles.source} aria-expanded={sourceOpen} data-testid="ls-srcbtn"
-            data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen, view.kind === 'pdf' && pdfLocation(card).kind !== 'known')}</button>
+          {!card.own && <button type="button" className={styles.source} aria-expanded={sourceOpen} data-testid="ls-srcbtn"
+            data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen, view.kind === 'pdf' && pdfLocation(card).kind !== 'known')}</button>}
           {card.status === 'adopted' && <CardManage card={card} sourceId={view.sourceId} paused={paused}
-            initial={initialManage} onPaused={(next) => { setPaused(next); router.refresh(); }}
+            initial={initialManage} onPaused={(next) => { setLocalPaused({ base: card.paused, value: next }); router.refresh(); }}
             onDeleted={(cardId) => { onDeleted?.(cardId); router.refresh(); }} />}
         </div>
-        {sourceOpen && <SourceQuote card={card} view={view} onPreview={onPreview} />}
+        {sourceOpen && !card.own && <SourceQuote card={card} view={view} onPreview={onPreview} />}
       </div>}
   </div>;
 }

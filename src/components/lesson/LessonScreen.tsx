@@ -6,13 +6,18 @@ import { useRouter } from 'next/navigation';
 import { isValidSearchToken, readReturnContext, setActiveReturnToken } from '@/components/search/returnContext';
 import { literalTokens } from '@/lib/search/match';
 import { t } from '@/copy/zh-CN';
-import type { LessonView, LessonOpen, ManageFrame, LessonSearchLocationView } from '@/lib/view/types';
+import type { LessonView, LessonOpen, ManageFrame, LessonSearchLocationView, LessonWriteInitial, DraftEditValues } from '@/lib/view/types';
 import { usePreviewSlot, type PreviewLayout } from '@/components/shell/LessonPreviewSlot';
 import { LessonHeader } from './LessonHeader';
 import { Toc } from './Toc';
 import { Summary } from './Summary';
 import { MasteryRow } from './MasteryRow';
 import { LessonCard } from './LessonCard';
+import { TextButton } from '@/components/ui/TextButton';
+import { DraftEditDialog } from '@/components/import/DraftEditDialog';
+import { createOwnCard } from '@/app/actions/cards';
+import { SaveRefused } from '@/lib/derive/draft-edit';
+import { uuidV4 } from '@/lib/format/uuid';
 import { CheatTable } from './CheatTable';
 import { PdfPreview, type PreviewRequest } from './PdfPreview';
 import styles from './LessonScreen.module.css';
@@ -49,12 +54,15 @@ function findCard(cardId: string): HTMLElement | null {
   return null;
 }
 
-export function LessonScreen({ view, initialOpen, initialManage, searchCandidate, resolvedSearch }: {
+const EMPTY_WRITE: DraftEditValues = { q: '', one: '', ptsText: '', deep: '', quote: '' };
+
+export function LessonScreen({ view, initialOpen, initialManage, searchCandidate, resolvedSearch, initialWrite }: {
   view: LessonView;
   initialOpen?: LessonOpen;
   initialManage?: ManageFrame;
   searchCandidate?: LessonSearchCandidate;
   resolvedSearch?: LessonSearchLocationView;
+  initialWrite?: LessonWriteInitial;
 }) {
   const router = useRouter();
   const searchLayoutRef = useRef<HTMLDivElement>(null);
@@ -66,6 +74,16 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
   const activeSearch = resolvedSearch !== undefined ? resolvedSearch : candidateSearch;
   const ready = resolvedSearch !== undefined || candidateReady;
   const [session, setSession] = useState<PreviewSession | null>(null);
+  const [kept, setKept] = useState<{ id: string | null; values?: DraftEditValues }>(
+    () => ({ id: initialWrite?.values ? uuidV4() : null, values: initialWrite?.values }));
+  const [writeDialog, setWriteDialog] = useState<{ section: { id: string; title: string }; start: DraftEditValues; error?: string } | null>(
+    () => initialWrite ? {
+      section: initialWrite.section,
+      start: initialWrite.values ?? { ...EMPTY_WRITE },
+      error: initialWrite.failed === 'section' ? t('card.write.sectionGone')
+        : initialWrite.failed === 'request' ? t('import.drafts.edit.saveFailed') : undefined,
+    } : null);
+  const [pendingNewCard, setPendingNewCard] = useState<string | null>(null);
   const [layout, setLayout] = useState<PreviewLayout>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'side';
     return window.matchMedia('(max-width: 1099px)').matches ? 'full' : 'side';
@@ -91,6 +109,17 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
   const sections = view.sections
     .map((section) => ({ ...section, cards: section.cards.filter((card) => !removed.has(card.id)) }))
     .filter((section) => section.cards.length > 0);
+
+  useEffect(() => {
+    if (!pendingNewCard) return;
+    const id = pendingNewCard;
+    const exists = view.sections.some((section) => section.cards.some((card) => card.id === id));
+    if (!exists) return;
+    queueMicrotask(() => {
+      setPendingFocus({ kind: 'card', id });
+      setPendingNewCard(null);
+    });
+  }, [view, pendingNewCard]);
 
   useEffect(() => {
     if (!pendingFocus) return;
@@ -422,6 +451,12 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
     : undefined;
   const manageKind = initialManage?.kind === 'card-menu' ? 'menu' : initialManage?.kind === 'card-delete' ? 'delete' : undefined;
 
+  function openWrite(section: { id: string; title: string }) {
+    const id = kept.id ?? uuidV4();
+    if (!kept.id) setKept({ ...kept, id });
+    setWriteDialog({ section, start: kept.values ?? { ...EMPTY_WRITE } });
+  }
+
   if (staleRedirect) return null;
   if (!ready) return null;
 
@@ -468,9 +503,14 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
           <Summary items={view.summary} />
           <MasteryRow mastery={view.mastery} />
           {sections.map(section => <section key={section.id} id={section.id} data-section={section.id} data-testid="ls-sec" className={styles.section}>
-            <h2 data-testid="ls-sec-title" tabIndex={-1}>{section.title}</h2>
+            <div className={styles.secHead} data-testid="fx-sec-head">
+              <h2 id={`sec-title-${section.id}`} data-testid="ls-sec-title" tabIndex={-1}>{section.title}</h2>
+              <TextButton data-testid="fx-write" aria-describedby={`sec-title-${section.id}`} hit="write"
+                onClick={() => openWrite({ id: section.id, title: section.title })}>{t('lesson.write')}</TextButton>
+            </div>
             {section.cards.map(card => <LessonCard key={card.id} card={card} view={view}
-              initialOpen={card.id === initialOpen?.cardId ? initialOpen : undefined}
+              initialOpen={card.id === initialOpen?.cardId ? initialOpen
+                : card.id === pendingNewCard ? { cardId: card.id, tab: 'one', source: false } : undefined}
               initialManage={card.id === manageCardId ? manageKind : undefined}
               onDeleted={onDeleted} onPreview={openPreview} />)}
           </section>)}
@@ -481,5 +521,29 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
       <PdfPreview key={session.id} request={session.request} layout={layout} onRequestClose={closePreview} />,
       host,
     ) : null}
+    {writeDialog && <DraftEditDialog
+      start={writeDialog.start}
+      mode="write"
+      needsQuote={false}
+      where={{ source: view.title, section: writeDialog.section.title }}
+      initialError={writeDialog.error}
+      onChange={(values) => setKept((current) => ({ ...current, values }))}
+      onSave={async (values) => {
+        const id = kept.id ?? uuidV4();
+        const result = await createOwnCard({
+          id, sourceId: view.sourceId, sectionId: writeDialog.section.id, values,
+        });
+        if (!result.ok) {
+          if (result.gone === 'section') {
+            router.refresh();
+            throw new SaveRefused(t('card.write.sectionGone'));
+          }
+          if (result.gone === 'source') throw new SaveRefused(t('card.write.sourceGone'));
+          throw new Error('save failed');
+        }
+        return id;
+      }}
+      onSaved={(id) => { setKept({ id: null }); setPendingNewCard(id); router.refresh(); }}
+      onClose={() => setWriteDialog(null)} />}
   </>;
 }

@@ -1,6 +1,7 @@
 .layout { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; align-items: start; }
 .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; overflow-wrap: anywhere; }
 .section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.secHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .section h2 { margin: 0; font: 700 var(--sx-text-lg)/1.4 var(--sx-font-serif); }
 .located { font-size: var(--sx-text-sm); color: var(--sx-mute); }
 @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }

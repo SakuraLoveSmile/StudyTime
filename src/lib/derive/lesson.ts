@@ -278,3 +278,11 @@ export function quoteLink(view: LessonView, card: CardView): QuoteLink | undefin
   const fragment = encodeURIComponent(card.quote.text).replaceAll('-', '%2D');
   return { href: `${view.url.split('#')[0]}#:~:text=${fragment}`, label: t('lesson.orig.web') };
 }
+
+/** IF-26: only the answer tabs that have content (SPEC §5.11). */
+export function answerTabs(card: Pick<CardView, 'pts' | 'deep'>): ('one' | 'pts' | 'deep')[] {
+  const tabs: ('one' | 'pts' | 'deep')[] = ['one'];
+  if (card.pts.length > 0) tabs.push('pts');
+  if (card.deep.trim().length > 0) tabs.push('deep');
+  return tabs;
+}
