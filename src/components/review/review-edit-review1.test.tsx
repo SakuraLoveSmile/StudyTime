@@ -10,7 +10,7 @@ import { t } from '@/copy/zh-CN';
 import { stepText } from '@/lib/derive/review';
 import { formatInt } from '@/lib/format/number';
 import type { SrsCardFields } from '@/lib/srs/scheduler';
-import type { ReviewSessionSnapshot } from '@/lib/srs/review-session-types';
+import type { ReviewPageSnapshot, ReviewSessionSnapshot } from '@/lib/srs/review-session-types';
 import type { ReviewCard } from '@/lib/view/types';
 
 const handleCard = vi.fn();
@@ -106,6 +106,27 @@ describe('P2-09 first review regression tests', () => {
       expect(hiddenStatus().textContent).toContain(lastText);
       cleanup();
     }
+  });
+
+  it('D-2 boot mark that resolves stale arms the half-second click guard', async () => {
+    const base = active();
+    const boot: ReviewPageSnapshot = { phase: 'boot', card: base.card, fields: base.fields, maxIntervalDays: base.maxIntervalDays, index: 1, total: base.total, due: base.due, last: base.last };
+    const gate = Promise.withResolvers<ReviewSessionSnapshot>();
+    const stale = active({
+      step: { sessionId: 's', revision: 1, cardId: card2.id }, card: card2, index: 2,
+      last: { kind: 'rated', id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 },
+    });
+    const markAction = vi.fn();
+    const readAction = vi.fn<() => Promise<ReviewPageSnapshot>>().mockResolvedValueOnce(boot).mockResolvedValueOnce(stale);
+    const initializeAction = vi.fn(() => gate.promise);
+    render(<ReviewPageClient initial={boot} markAction={markAction} readAction={readAction} initializeAction={initializeAction} />);
+    await waitFor(() => expect(initializeAction).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    await act(async () => gate.resolve(stale));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'mark-stale'));
+    const click = dispatchClick(screen.getByTestId('fx-mark'), 1);
+    expect(click.defaultPrevented).toBe(true);
+    expect(markAction).not.toHaveBeenCalled();
   });
 
   it('half-second capture exempts text inputs and treats rv-reveal double click only', async () => {

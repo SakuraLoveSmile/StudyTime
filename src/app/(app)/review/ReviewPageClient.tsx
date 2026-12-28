@@ -380,6 +380,7 @@ export function ReviewPageClient({
       if (snapshot.phase === 'active' && snapshot.card.id === wanted) {
         void submitMark(snapshot.step, wanted);
       } else {
+        markChanged(changedAt);
         setPageStep({ state: 'mark-stale' });
         setHiddenLast(null);
         focusOn(snapshot);

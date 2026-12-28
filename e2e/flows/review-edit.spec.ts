@@ -223,7 +223,10 @@ test('B-FX-24 B-FX-25 B-FX-26 B-FX-27 B-FX-28 B-FX-31 B-FX-33 B-FX-36 B-FX-37 ha
   await expect(page.getByTestId('rv-q')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL('/review/marked');
-  await expect(page.getByTestId('fx-clear')).toBeVisible();
+  await expect(page.getByTestId('fx-clear')).toHaveAttribute('data-state', 'none');
+  await expect(page.getByTestId('fx-clear-title')).toHaveText('没有等你处理的卡');
+  await expect(page.getByTestId('fx-clear-body')).toBeVisible();
+  await expect(page.getByTestId('fx-clear-home')).toBeVisible();
   await expect(page.getByTestId('fx-row')).toHaveCount(0);
   await page.goto('/');
   await expect(page.getByTestId('fx-notice')).toHaveCount(0);
@@ -1097,4 +1100,152 @@ test('B-FX-69 undo, 接着复习 and list row buttons send immediately while a f
   } finally {
     await ctxB.close();
   }
+});
+
+
+test('D-1 IF-21 AD-6 a due response that arrives after leaving uses the current pathname', async ({ page }) => {
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 1 / 23 张');
+  await expect(page.getByTestId('sh-nav-badge')).toHaveText('23');
+  await settle(page);
+  let armed = false;
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/review', async (route) => {
+    const request = route.request();
+    if (armed && request.method() === 'POST' && request.headers()['next-action']) {
+      arrived.resolve();
+      await release.promise;
+      await route.continue();
+      return;
+    }
+    await route.continue();
+  });
+  await page.getByTestId('rv-reveal').click();
+  armed = true;
+  await page.locator('[data-testid="rv-rate"][data-rating="4"]').evaluate((el) => (el as HTMLElement).click());
+  await arrived.promise;
+  await page.getByTestId('sh-nav-item').filter({ hasText: '今日' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByTestId('td-title')).toHaveText('今天有 23 张卡片该复习了');
+  await expect(page.getByTestId('sh-nav-badge')).toHaveText('23');
+  release.resolve();
+  await expect(page.getByTestId('sh-nav-badge')).toHaveText('22');
+  await expect(page.getByTestId('td-title')).toHaveText('今天有 22 张卡片该复习了');
+});
+
+test('D-1 AD-6 a marked-page row response arriving on /review does not refresh /review', async ({ page }) => {
+  const first = firstQueueCard();
+  withE2EDb((db) => {
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run(new Date().toISOString(), first.id);
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '1');
+  await settle(page);
+  let armed = false;
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/review/marked', async (route) => {
+    const request = route.request();
+    if (armed && request.method() === 'POST' && request.headers()['next-action']) {
+      arrived.resolve();
+      await release.promise;
+      await route.continue();
+      return;
+    }
+    await route.continue();
+  });
+  armed = true;
+  await page.getByTestId('fx-row-back').evaluate((el) => (el as HTMLElement).click());
+  await arrived.promise;
+  await page.getByTestId('sh-nav-item').filter({ hasText: '复习' }).click();
+  await expect(page).toHaveURL('/review');
+  await expect(page.getByTestId('rv-q')).toBeVisible();
+  await settle(page);
+  let refreshRequests = 0;
+  const listener = (request: import('@playwright/test').Request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/review' && request.headers()['rsc']) refreshRequests += 1;
+  };
+  page.on('request', listener);
+  release.resolve();
+  await page.waitForTimeout(400);
+  page.off('request', listener);
+  expect(refreshRequests).toBe(0);
+});
+
+test('D-2 a boot mark that turns stale arms the half-second click guard', async ({ page, browser }) => {
+  const first = firstQueueCard();
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let posts = 0;
+  await page.route('**/review', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST' && request.headers()['next-action']) {
+      posts += 1;
+      if (posts === 2) {
+        held.resolve();
+        await release.promise;
+      }
+    }
+    await route.continue();
+  });
+  await page.goto('/review');
+  await expect(page.getByTestId('rv-q')).toHaveText(first.q);
+  await held.promise;
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });
+  const pageB = await ctxB.newPage();
+  try {
+    await pageB.goto('/review');
+    await expect(pageB.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 1 / 23 张');
+    await expect(pageB.getByTestId('rv-q')).toHaveText(first.q);
+    await pageB.getByTestId('fx-mark').click();
+    await expect(pageB.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked');
+    await page.getByTestId('fx-mark').click();
+    release.resolve();
+    await page.waitForFunction(() => document.querySelector('[data-testid="fx-step"]')?.getAttribute('data-state') === 'mark-stale');
+    const prevented = await page.getByTestId('fx-mark').evaluate((el) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
+    await page.waitForTimeout(150);
+    const next = withE2EDb((db) => getReviewQueue(new Date(), db).queue[0]!);
+    expect(withE2EDb((db) => (db.$client.prepare('select marked_at from cards where id = ?').get(next.id) as { marked_at: string | null }).marked_at)).toBeNull();
+    await expect(page.getByTestId('rv-q')).toHaveText(next.q);
+  } finally {
+    await ctxB.close();
+  }
+});
+
+test('D-3 a new own-card refresh keeps focus in an open card menu', async ({ page }) => {
+  const source = withE2EDb((db) => db.$client.prepare('select id from sources order by created_at limit 1').get() as { id: string });
+  await page.goto('/lesson/' + encodeURIComponent(source.id));
+  await page.getByTestId('fx-write').first().click();
+  await expect(page.getByTestId('ed-q')).toBeFocused();
+  await page.getByTestId('ed-q').fill('D3 自写题目');
+  await page.getByTestId('ed-one').fill('D3 自写答案');
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let held = false;
+  await page.route('**/lesson/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET' && request.headers()['rsc'] && !held) {
+      held = true;
+      arrived.resolve();
+      await release.promise;
+    }
+    await route.continue();
+  });
+  await page.getByTestId('ed-save').click();
+  await expect.poll(() => held).toBe(true);
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+  await page.getByTestId('ls-card-head').first().click();
+  await page.getByTestId('mg-card-manage').first().click();
+  await expect(page.getByTestId('fx-menu-edit')).toBeFocused();
+  release.resolve();
+  await expect(page.locator('[data-testid="ls-card"]').filter({ hasText: 'D3 自写题目' })).toBeVisible();
+  await page.waitForTimeout(150);
+  await expect(page.getByTestId('fx-menu-edit')).toBeVisible();
+  await expect(page.getByTestId('fx-menu-edit')).toBeFocused();
 });

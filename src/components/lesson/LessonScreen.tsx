@@ -116,7 +116,7 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
     const exists = view.sections.some((section) => section.cards.some((card) => card.id === id));
     if (!exists) return;
     queueMicrotask(() => {
-      setPendingFocus({ kind: 'card', id });
+      if (!document.querySelector('[role="dialog"], [role="menu"]')) setPendingFocus({ kind: 'card', id });
       setPendingNewCard(null);
     });
   }, [view, pendingNewCard]);
@@ -124,6 +124,10 @@ export function LessonScreen({ view, initialOpen, initialManage, searchCandidate
   useEffect(() => {
     if (!pendingFocus) return;
     const frame = requestAnimationFrame(() => {
+      if (document.querySelector('[role="dialog"], [role="menu"]')) {
+        setPendingFocus(null);
+        return;
+      }
       const selector = pendingFocus.kind === 'card'
         ? `[data-testid="ls-card"][data-card="${CSS.escape(pendingFocus.id)}"] [data-testid="ls-card-head"]`
         : pendingFocus.kind === 'section'
