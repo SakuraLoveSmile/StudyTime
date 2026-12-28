@@ -1,0 +1,34 @@
+.part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; max-width: 660px; margin: 0 auto; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.headPart { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 2px; }
+.headPage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.titlePart { margin: 0; font: 700 var(--sx-text-lg)/1.4 var(--sx-font-serif); }
+.titlePage { margin: 0; font: 700 var(--sx-text-xl)/1.3 var(--sx-font-serif); }
+.hint { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.rowGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.said { margin: 0; padding: 4px 13px; font-size: var(--sx-text-sm); line-height: 1.5; font-weight: 600; color: var(--sx-good); }
+.saidGone { font-weight: 400; color: var(--sx-mute); }
+.row {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px;
+  border: 1px solid var(--sx-line); border-radius: var(--sx-radius-md); background: var(--sx-panel);
+  overflow-wrap: anywhere;
+}
+.q { margin: 0; font-size: var(--sx-text-base); font-weight: 600; line-height: 1.5; }
+.a { margin: 0; font-size: var(--sx-text-md); }
+.src { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.act {
+  display: inline-flex; padding: 4px 10px; font-size: var(--sx-text-sm); line-height: 1.5;
+  border: 1px solid var(--sx-line); border-radius: var(--sx-radius-pill);
+  background: var(--sx-panel); color: var(--sx-ink); white-space: nowrap; cursor: pointer;
+}
+.delete { color: var(--sx-bad); }
+.rowErr { font-size: var(--sx-text-sm); font-weight: 600; color: var(--sx-bad); }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+@media (max-width: 760px) {
+  .heading { max-width: 100%; }
+}

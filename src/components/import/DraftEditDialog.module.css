@@ -57,3 +57,8 @@
   .quoteState { margin-top: 4px; }
   .keys { display: none; }
 }
+.where { margin: 0; font-size: var(--sx-text-sm); color: var(--sx-mute); line-height: 1.6; }
+
+@media (max-height: 760px) {
+  .dialog { max-height: calc(100vh - 32px); }
+}

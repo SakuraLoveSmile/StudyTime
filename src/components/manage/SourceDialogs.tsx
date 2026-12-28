@@ -127,7 +127,7 @@ export function MoveSourceDialog({ source, currentDeck, decks, onClose, onMove }
 }
 
 export function DeleteSourceDialog({ source, deck, lastInDeck, onClose, onDelete }: DialogProps & {
-  source: Pick<SourceSummary, 'id' | 'title' | 'cards'>;
+  source: Pick<SourceSummary, 'id' | 'title' | 'cards' | 'own'>;
   deck: DeckSummary;
   /** SPEC §4 / B-MG-16 / PD16: the theme impact note only applies when the deck loses its last source. */
   lastInDeck: boolean;
@@ -162,6 +162,9 @@ export function DeleteSourceDialog({ source, deck, lastInDeck, onClose, onDelete
     <p className={styles.warning} data-testid="mg-source-confirm-warn">
       {t('source.delete.warning', { cards: formatInt(source.cards ?? 0) })}
     </p>
+    {!!source.own && <p className={styles.warning} data-testid="fx-source-own">
+      {t('source.delete.own', { count: formatInt(source.own) })}
+    </p>}
     {lastInDeck && <p className={styles.theme} data-testid="mg-source-confirm-theme">{t('source.delete.theme', { deck: deck.name })}</p>}
     {error && <p className={styles.error}>{error}</p>}
   </ManageModal>;

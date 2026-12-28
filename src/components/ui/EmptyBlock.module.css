@@ -8,5 +8,5 @@
   border-radius: var(--sx-radius-lg);
   background: var(--sx-panel);
 }
-.block h2 { margin: 0; font: 700 calc(20px * var(--font-scale))/1.3 var(--sx-font-serif); }
+.block h2, .block h1 { margin: 0; font: 700 calc(20px * var(--font-scale))/1.3 var(--sx-font-serif); }
 .block p { margin: 0; max-width: 34em; color: var(--sx-mute); }

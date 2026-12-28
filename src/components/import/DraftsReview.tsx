@@ -5,6 +5,7 @@ import { t } from '@/copy/zh-CN';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { adoptCount, draftRows } from '@/lib/derive/import';
+import { draftValues } from '@/lib/derive/draft-edit';
 import { formatInt } from '@/lib/format/number';
 import type { DraftEditValues, DraftRow, ImportView, InitialDraftEdit } from '@/lib/view/types';
 import { DraftEditDialog } from './DraftEditDialog';
@@ -74,7 +75,8 @@ export function DraftsReview({
     </div>
     {editing && onValidateQuote && onSaveDraft && (
       <DraftEditDialog
-        draft={editing.row}
+        start={draftValues(editing.row)}
+        verified={editing.row.verified}
         initialQuote={editing.quote}
         initialQuoteState={editing.quoteState}
         onValidateQuote={onValidateQuote}

@@ -8,6 +8,7 @@ export interface LibraryRow {
   deckId: string;
   title: string;
   cards: number;
+  own?: number;
   state: SourceStatus;
   meta: string;
   status: string;
@@ -35,6 +36,7 @@ export function libraryGroups(view: LibraryView): LibraryGroupView[] {
         deckId: group.deck.id,
         title: source.title,
         cards: source.cards ?? 0,
+        ...(source.own ? { own: source.own } : {}),
         state: source.status,
         meta: libraryMeta(source),
         status: statusText(source),

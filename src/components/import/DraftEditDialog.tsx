@@ -5,43 +5,57 @@ import { Button } from '@/components/ui/Button';
 import { t } from '@/copy/zh-CN';
 import {
   DRAFT_LIMITS,
-  draftCanSave,
-  draftValues,
+  SaveRefused,
+  cardCanSave,
+  charCount,
   quoteState,
   type QuoteState,
 } from '@/lib/derive/draft-edit';
-import type { DraftEditValues, DraftRow } from '@/lib/view/types';
+import type { DraftEditValues } from '@/lib/view/types';
 import styles from './DraftEditDialog.module.css';
 
-interface Props {
-  draft: DraftRow;
+interface Props<T> {
+  start: DraftEditValues;
+  mode?: 'draft' | 'edit' | 'write';
+  verified?: boolean;
+  needsQuote?: boolean;
+  where?: { source: string; section: string };
+  onChange?: (values: DraftEditValues) => void;
+  onValidateQuote?: (quote: string) => Promise<boolean>;
+  onSave: (values: DraftEditValues) => Promise<T>;
+  onSaved: (result: T) => void;
+  onClose: () => void;
   initialQuote?: string;
   initialQuoteState?: QuoteState;
-  onValidateQuote: (quote: string) => Promise<boolean>;
-  onSave: (values: DraftEditValues) => Promise<DraftRow>;
-  onSaved: (row: DraftRow) => void;
-  onClose: () => void;
+  initialError?: string;
 }
 
-export function DraftEditDialog({
-  draft, initialQuote, initialQuoteState, onValidateQuote, onSave, onSaved, onClose,
-}: Props) {
-  const initial = draftValues(draft);
-  const [q, setQ] = useState(initial.q);
-  const [one, setOne] = useState(initial.one);
-  const [ptsText, setPtsText] = useState(initial.ptsText);
-  const [deep, setDeep] = useState(initial.deep);
-  const [quote, setQuote] = useState(initialQuote ?? initial.quote);
-  const [state, setState] = useState<QuoteState>(initialQuoteState ?? (draft.verified ? 'ok' : 'missing'));
-  const [saveFailed, setSaveFailed] = useState(false);
+function maxLength(limit: number, start: string): number {
+  return Math.max(limit, charCount(start));
+}
+
+export function DraftEditDialog<T>({
+  start, mode = 'draft', verified = false, needsQuote = true, where,
+  onChange, onValidateQuote, onSave, onSaved, onClose,
+  initialQuote, initialQuoteState, initialError,
+}: Props<T>) {
+  const [q, setQ] = useState(start.q);
+  const [one, setOne] = useState(start.one);
+  const [ptsText, setPtsText] = useState(start.ptsText);
+  const [deep, setDeep] = useState(start.deep);
+  const [quote, setQuote] = useState(initialQuote ?? start.quote);
+  const [state, setState] = useState<QuoteState>(
+    initialQuoteState ?? (verified ? 'ok' : 'missing'));
+  const [error, setError] = useState(initialError ?? '');
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const qRef = useRef<HTMLInputElement>(null);
   const checkSeq = useRef(0);
+  const closedRef = useRef(false);
   const titleId = useId();
+  const storedQuote = start.quote;
   const values: DraftEditValues = { q, one, ptsText, deep, quote };
-  const canSave = draftCanSave(values);
-  const initialQuoteRef = useRef(initialQuote ?? initial.quote);
+  const canSave = cardCanSave(values, needsQuote);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -49,43 +63,76 @@ export function DraftEditDialog({
     document.body.style.overflow = 'hidden';
     qRef.current?.focus();
     return () => {
+      closedRef.current = true;
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
   }, []);
 
+  function emit(next: DraftEditValues) {
+    onChange?.(next);
+  }
+
+  function change(next: Partial<DraftEditValues>) {
+    const merged = { ...values, ...next };
+    emit(merged);
+  }
+
   function changeQuote(value: string) {
     setQuote(value);
-    setState(quoteState(initialQuoteRef.current, value, draft.verified));
+    setState(quoteState(storedQuote, value, verified));
+    change({ quote: value });
   }
 
   async function checkQuote(value: string) {
-    if (!value.trim() || quoteState(initialQuoteRef.current, value, draft.verified) !== 'changed') return;
+    if (!needsQuote || !value.trim()) return;
+    if (quoteState(storedQuote, value, verified) !== 'changed') return;
+    if (!onValidateQuote) return;
     const seq = ++checkSeq.current;
     const ok = await onValidateQuote(value);
     if (seq === checkSeq.current) setState(ok ? 'ok' : 'missing');
   }
 
+  function close() {
+    if (saving && mode !== 'draft') return;
+    closedRef.current = true;
+    onClose();
+  }
+
   async function save() {
     if (!canSave || saving) return;
     setSaving(true);
-    setSaveFailed(false);
+    setError('');
     try {
-      const verified = await onValidateQuote(quote.trim());
-      setState(verified ? 'ok' : 'missing');
-      const updated = await onSave({ ...values, quote: quote.trim() });
-      onSaved(updated);
-      onClose();
-    } catch {
-      setSaveFailed(true);
+      let payload: DraftEditValues = { ...values, quote: needsQuote ? quote.trim() : '' };
+      if (needsQuote) {
+        const changed = quote.trim() !== storedQuote.trim();
+        if (changed && onValidateQuote) {
+          const ok = await onValidateQuote(payload.quote);
+          setState(ok ? 'ok' : 'missing');
+        } else if (!changed) {
+          setState(verified ? 'ok' : 'missing');
+        }
+        payload = { ...payload, quote: quote.trim() };
+      }
+      const result = await onSave(payload);
+      onSaved(result);
+      if (!closedRef.current) {
+        closedRef.current = true;
+        onClose();
+      }
+    } catch (caught) {
+      if (closedRef.current) return;
+      setError(caught instanceof SaveRefused ? caught.text : t('import.drafts.edit.saveFailed'));
       setSaving(false);
     }
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      close();
       return;
     }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -107,47 +154,63 @@ export function DraftEditDialog({
     }
   }
 
+  const title = mode === 'edit' ? t('card.edit') : mode === 'write' ? t('lesson.write') : t('import.drafts.edit.title');
+  const quoteMissingText = mode === 'edit'
+    ? t('card.edit.quote.missing')
+    : t('import.drafts.edit.quote.missing');
+
   return <div className={styles.overlay} data-testid="ed-modal">
     <div ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={titleId}
-      data-testid="ed-dialog" onKeyDown={onKeyDown}>
-      <h2 id={titleId} className={styles.title} data-testid="ed-title">{t('import.drafts.edit.title')}</h2>
+      data-testid="ed-dialog" data-mode={mode === 'draft' ? undefined : mode} onKeyDown={onKeyDown}>
+      <h2 id={titleId} className={styles.title} data-testid="ed-title">{title}</h2>
       <div className={styles.body} data-testid="ed-body">
+        {mode === 'write' && where && <p className={styles.where} data-testid="fx-where">
+          {t('card.write.where', { source: where.source, section: where.section })}
+        </p>}
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-q" data-testid="ed-q-label">{t('import.drafts.edit.q')}</label>
           <input ref={qRef} id="ed-q" data-testid="ed-q" className={styles.input} value={q}
-            maxLength={DRAFT_LIMITS.q} aria-required="true" onChange={(event) => setQ(event.target.value)} />
+            maxLength={maxLength(DRAFT_LIMITS.q, start.q)} aria-required="true"
+            onChange={(event) => { setQ(event.target.value); change({ q: event.target.value }); }} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-one" data-testid="ed-one-label">{t('import.drafts.edit.one')}</label>
           <textarea id="ed-one" data-testid="ed-one" className={styles.textarea} style={{ height: 76 }}
-            value={one} maxLength={DRAFT_LIMITS.one} aria-required="true" onChange={(event) => setOne(event.target.value)} />
+            value={one} maxLength={maxLength(DRAFT_LIMITS.one, start.one)} aria-required="true"
+            onChange={(event) => { setOne(event.target.value); change({ one: event.target.value }); }} />
         </div>
         <div className={styles.field}>
-          <label className={styles.label} htmlFor="ed-pts" data-testid="ed-pts-label">{t('import.drafts.edit.pts')}</label>
+          <label className={styles.label} htmlFor="ed-pts" data-testid="ed-pts-label">
+            {t(mode === 'write' ? 'card.write.pts' : 'import.drafts.edit.pts')}
+          </label>
           <textarea id="ed-pts" data-testid="ed-pts" className={styles.textarea} style={{ height: 116 }}
-            value={ptsText} maxLength={DRAFT_LIMITS.pts} onChange={(event) => setPtsText(event.target.value)} />
+            value={ptsText} maxLength={maxLength(DRAFT_LIMITS.pts, start.ptsText)}
+            onChange={(event) => { setPtsText(event.target.value); change({ ptsText: event.target.value }); }} />
         </div>
         <div className={styles.field}>
-          <label className={styles.label} htmlFor="ed-deep" data-testid="ed-deep-label">{t('import.drafts.edit.deep')}</label>
+          <label className={styles.label} htmlFor="ed-deep" data-testid="ed-deep-label">
+            {t(mode === 'write' ? 'card.write.deep' : 'import.drafts.edit.deep')}
+          </label>
           <textarea id="ed-deep" data-testid="ed-deep" className={styles.textarea} style={{ height: 92 }}
-            value={deep} maxLength={DRAFT_LIMITS.deep} onChange={(event) => setDeep(event.target.value)} />
+            value={deep} maxLength={maxLength(DRAFT_LIMITS.deep, start.deep)}
+            onChange={(event) => { setDeep(event.target.value); change({ deep: event.target.value }); }} />
         </div>
-        <div className={styles.field}>
+        {needsQuote && <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-quote" data-testid="ed-quote-label">{t('import.drafts.edit.quote')}</label>
           <textarea id="ed-quote" data-testid="ed-quote" className={styles.textarea} style={{ height: 76 }}
-            value={quote} maxLength={DRAFT_LIMITS.quote} aria-required="true"
+            value={quote} maxLength={maxLength(DRAFT_LIMITS.quote, start.quote)} aria-required="true"
             onChange={(event) => changeQuote(event.target.value)} onBlur={() => void checkQuote(quote)} />
           <p className={styles.quoteState} data-testid="ed-quote-state" data-state={state} aria-live="polite">
-            {t(`import.drafts.edit.quote.${state}`)}
+            {state === 'missing' ? quoteMissingText : t(`import.drafts.edit.quote.${state}`)}
           </p>
-        </div>
+        </div>}
       </div>
       <div className={styles.foot} data-testid="ed-foot">
-        {saveFailed
-          ? <span className={styles.saveFailed} data-testid="ed-save-state">{t('import.drafts.edit.saveFailed')}</span>
+        {error
+          ? <span className={styles.saveFailed} data-testid="ed-save-state">{error}</span>
           : <small className={styles.keys} data-testid="ed-keys">{t('import.drafts.edit.keys')}</small>}
-        <div className={styles.buttons}>
-          <Button variant="ghost" data-testid="ed-cancel" onClick={onClose}>{t('import.drafts.edit.cancel')}</Button>
+        <div className={styles.buttons} data-testid="ed-btns">
+          <Button variant="ghost" data-testid="ed-cancel" onClick={close}>{t('import.drafts.edit.cancel')}</Button>
           <Button disabled={!canSave} data-testid="ed-save" onClick={() => void save()}>{t('import.drafts.edit.save')}</Button>
         </div>
       </div>

@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { t } from '@/copy/zh-CN';
 import { deleteCard, pauseCard } from '@/app/actions/manage';
-import { Button } from '@/components/ui/Button';
-import type { CardView } from '@/lib/view/types';
-import { ManageModal } from './ManageModal';
+import { handleCard, saveCardEdit } from '@/app/actions/cards';
+import { validateDraftQuote } from '@/app/actions/drafts';
+import { DraftEditDialog } from '@/components/import/DraftEditDialog';
+import { SaveRefused } from '@/lib/derive/draft-edit';
+import type { CardView, DraftEditValues } from '@/lib/view/types';
+import { CardDeleteDialog } from './CardDeleteDialog';
 import styles from './CardManage.module.css';
 
 interface Props {
@@ -17,14 +21,26 @@ interface Props {
   onDeleted: (cardId: string) => void;
 }
 
+function editValues(card: CardView): DraftEditValues {
+  return {
+    q: card.q,
+    one: card.one,
+    ptsText: card.pts.join('\n'),
+    deep: card.deep,
+    quote: card.quote.text,
+  };
+}
+
 export function CardManage({ card, sourceId, paused, initial, onPaused, onDeleted }: Props) {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(initial === 'menu');
   const [dialogOpen, setDialogOpen] = useState(initial === 'delete');
+  const [editing, setEditing] = useState<DraftEditValues | null>(null);
   const [error, setError] = useState('');
-  const [dialogError, setDialogError] = useState('');
   const manageRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const refusedGone = useRef(false);
+  const marked = card.marked === true && !paused;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -57,11 +73,35 @@ export function CardManage({ card, sourceId, paused, initial, onPaused, onDelete
     manageRef.current?.focus();
   }
 
+  async function back() {
+    setError('');
+    let result;
+    try {
+      result = await handleCard(card.id, 'back');
+    } catch {
+      result = { ok: false as const };
+    }
+    if (!result.ok) {
+      setError(t('marked.back.failed'));
+      closeMenu();
+      return;
+    }
+    setMenuOpen(false);
+    router.refresh();
+    manageRef.current?.focus();
+  }
+
+  function openEdit() {
+    setMenuOpen(false);
+    manageRef.current?.focus();
+    setError('');
+    setEditing(editValues(card));
+  }
+
   function openDelete() {
     setMenuOpen(false);
     manageRef.current?.focus();
     setError('');
-    setDialogError('');
     setDialogOpen(true);
   }
 
@@ -91,34 +131,48 @@ export function CardManage({ card, sourceId, paused, initial, onPaused, onDelete
     </button>
     {menuOpen && <div ref={menuRef} className={styles.menu} role="menu" aria-label={t('card.menu.label')}
       data-testid="mg-card-menu" onKeyDown={onMenuKeyDown}>
+      <button type="button" role="menuitem" className={styles.item} data-testid="fx-menu-edit"
+        onClick={openEdit}>{t('card.edit')}</button>
+      {marked && <button type="button" role="menuitem" className={styles.item} data-testid="fx-menu-back"
+        onClick={() => void back()}>{t('marked.back')}</button>}
       <button type="button" role="menuitem" className={styles.item} data-testid={paused ? 'mg-card-resume' : 'mg-card-pause'}
         onClick={() => void togglePause()}>{t(paused ? 'card.resume' : 'card.pause')}</button>
       <button type="button" role="menuitem" className={`${styles.item} ${styles.danger}`}
         data-testid="mg-card-delete" onClick={openDelete}>{t('card.delete')}</button>
     </div>}
     {error && <p className={styles.error}>{error}</p>}
-    {dialogOpen && <ManageModal testId="mg-card-confirm" title={t('card.delete.title')}
-      titleTestId="mg-card-confirm-title" bodyTestId="mg-card-confirm-body"
-      keys={t('confirm.keys')} keysTestId="mg-confirm-keys" actionsTestId="mg-card-confirm-actions"
-      initialFocusRef={cancelRef} onClose={() => setDialogOpen(false)}
-      actions={<>
-        <Button variant="ghost" data-testid="mg-card-confirm-cancel" onClick={() => setDialogOpen(false)}>{t('action.cancel')}</Button>
-        <Button variant="danger" data-testid="mg-card-confirm-ok" onClick={() => void confirmDelete()}>{t('action.delete')}</Button>
-      </>}>
-      <div className={styles.target} data-testid="mg-card-confirm-target">{card.q}</div>
-      <p className={styles.warning} data-testid="mg-card-confirm-warn">{t('card.delete.warning')}</p>
-      {dialogError && <p className={styles.error}>{dialogError}</p>}
-    </ManageModal>}
+    {dialogOpen && <CardDeleteDialog q={card.q}
+      onClose={() => setDialogOpen(false)}
+      onConfirm={async () => {
+        const result = await deleteCard(sourceId, card.id);
+        if (!result.ok) return false;
+        onDeleted(card.id);
+        return true;
+      }} />}
+    {editing && <DraftEditDialog
+      start={editing}
+      mode="edit"
+      verified={card.quote.verified}
+      needsQuote={!card.own}
+      onValidateQuote={(quote) => validateDraftQuote(sourceId, quote)}
+      onSave={async (values) => {
+        const result = await saveCardEdit(card.id, values);
+        if (!result.ok) {
+          if (result.gone === 'card') {
+            refusedGone.current = true;
+            throw new SaveRefused(t('card.save.gone'));
+          }
+          throw new Error('save failed');
+        }
+        return result;
+      }}
+      onSaved={() => { refusedGone.current = false; router.refresh(); }}
+      onClose={() => {
+        setEditing(null);
+        if (refusedGone.current) {
+          refusedGone.current = false;
+          router.refresh();
+        }
+      }} />}
   </div>;
-
-  async function confirmDelete() {
-    setDialogError('');
-    const result = await deleteCard(sourceId, card.id);
-    if (!result.ok) {
-      setDialogError(t('card.delete.failed'));
-      return;
-    }
-    setDialogOpen(false);
-    onDeleted(card.id);
-  }
 }
