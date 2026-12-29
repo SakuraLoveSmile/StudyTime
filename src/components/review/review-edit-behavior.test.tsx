@@ -8,7 +8,7 @@ import { ReviewPageClient } from '@/app/(app)/review/ReviewPageClient';
 import { t } from '@/copy/zh-CN';
 import type { SrsCardFields } from '@/lib/srs/scheduler';
 import type { ReviewPageSnapshot, ReviewSessionSnapshot } from '@/lib/srs/review-session-types';
-import type { ReviewCard } from '@/lib/view/types';
+import type { DraftEditValues, ReviewCard } from '@/lib/view/types';
 
 const handleCard = vi.fn();
 const saveCardEdit = vi.fn();
@@ -529,5 +529,94 @@ describe('P2-09 component behavior', () => {
     await user.click(q);
     await user.paste('😀');
     expect(Array.from((q as HTMLInputElement).value)).toHaveLength(200);
+  });
+
+  it('R1-09 a composing preedit is kept whole past the code-point limit and capped when composition ends', async () => {
+    let saved: DraftEditValues | null = null;
+    const onSave = vi.fn(async (values: DraftEditValues) => { saved = values; return 'ok'; });
+    render(<DraftEditDialog start={{ q: '', one: '', ptsText: '', deep: '', quote: '' }} mode="write" needsQuote={false}
+      onSave={onSave} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const q = screen.getByTestId('ed-q') as HTMLInputElement;
+    const one = screen.getByTestId('ed-one') as HTMLTextAreaElement;
+    const head = '\u4e2d'.repeat(199);
+    fireEvent.change(q, { target: { value: head } });
+    expect(q.value).toBe(head);
+    fireEvent.compositionStart(q);
+    expect(q).not.toHaveAttribute('maxlength');
+    fireEvent.change(q, { target: { value: `${head}zhong` } });
+    expect(q.value).toBe(`${head}zhong`);
+    fireEvent.compositionEnd(q, { data: 'zhong' });
+    expect(q.value).toBe(`${head}z`);
+    expect(Array.from(q.value)).toHaveLength(200);
+    expect(q).toHaveAttribute('maxlength', '400');
+    fireEvent.change(one, { target: { value: 'answer' } });
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(saved).toMatchObject({ q: `${head}z`, one: 'answer' });
+  });
+
+  it('R1-09 draft mode keeps the preedit whole on all five fields and caps each on composition end', async () => {
+    render(<DraftEditDialog start={{ q: 'Q', one: 'A', ptsText: '', deep: '', quote: 'quote' }}
+      onValidateQuote={vi.fn(async () => true)} onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const fields: Array<[string, number]> = [
+      ['ed-q', 200], ['ed-one', 500], ['ed-pts', 1000], ['ed-deep', 1000], ['ed-quote', 300],
+    ];
+    for (const [id, limit] of fields) {
+      const el = screen.getByTestId(id) as HTMLInputElement;
+      const head = 'a'.repeat(limit - 1);
+      fireEvent.change(el, { target: { value: head } });
+      expect(el.value).toBe(head);
+      fireEvent.compositionStart(el);
+      expect(el).not.toHaveAttribute('maxlength');
+      fireEvent.change(el, { target: { value: `${head}zhong` } });
+      expect(el.value).toBe(`${head}zhong`);
+      fireEvent.compositionEnd(el, { data: 'zhong' });
+      expect(el.value).toBe(`${head}z`);
+      expect(Array.from(el.value)).toHaveLength(limit);
+      expect(el).toHaveAttribute('maxlength', String(limit * 2));
+    }
+  });
+
+  it('R1-09 edit mode counts emoji by code point through composition and still caps pasted text', async () => {
+    const user = userEvent.setup();
+    const head = '\u{1F600}'.repeat(199);
+    render(<DraftEditDialog start={{ q: head, one: 'Answer', ptsText: '', deep: '', quote: '' }} mode="edit" needsQuote={false}
+      onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const q = screen.getByTestId('ed-q') as HTMLInputElement;
+    expect(Array.from(q.value)).toHaveLength(199);
+    fireEvent.compositionStart(q);
+    fireEvent.change(q, { target: { value: `${head}\u4e2d` } });
+    expect(Array.from(q.value)).toHaveLength(200);
+    expect(q.value).toBe(`${head}\u4e2d`);
+    fireEvent.compositionEnd(q, { data: '\u4e2d' });
+    expect(q.value).toBe(`${head}\u4e2d`);
+    expect(q).toHaveAttribute('maxlength', '400');
+    await user.click(q);
+    await user.paste('\u{1F600}');
+    expect(Array.from(q.value)).toHaveLength(200);
+  });
+
+  it('R1-09 an edited field loaded above the limit keeps its length as the ceiling through composition', () => {
+    const loaded = 'a'.repeat(210);
+    render(<DraftEditDialog start={{ q: loaded, one: 'Answer', ptsText: '', deep: '', quote: '' }} mode="edit" needsQuote={false}
+      onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const q = screen.getByTestId('ed-q') as HTMLInputElement;
+    expect(q.value).toBe(loaded);
+    fireEvent.compositionStart(q);
+    fireEvent.change(q, { target: { value: `${loaded}zhong` } });
+    expect(q.value).toBe(`${loaded}zhong`);
+    fireEvent.compositionEnd(q, { data: 'zhong' });
+    expect(q.value).toBe(loaded);
+    expect(q).toHaveAttribute('maxlength', '420');
+  });
+
+  it('R1-09 pasting over-limit text in draft mode is still capped at once', async () => {
+    const user = userEvent.setup();
+    render(<DraftEditDialog start={{ q: 'Q', one: 'A', ptsText: '', deep: '', quote: 'quote' }}
+      onValidateQuote={vi.fn(async () => true)} onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const pts = screen.getByTestId('ed-pts') as HTMLTextAreaElement;
+    await user.click(pts);
+    await user.paste('a'.repeat(1200));
+    expect(pts.value).toHaveLength(1000);
   });
 });

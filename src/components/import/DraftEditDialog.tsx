@@ -46,6 +46,30 @@ function capped(value: string, limit: number): string {
   return chars.length > limit ? chars.slice(0, limit).join('') : value;
 }
 
+// While an input method is composing (R1-09), the pending preedit must not be cut: capping
+// it mid-composition drops the syllable the candidate bar is still working on. So the code
+// point cap (and the native UTF-16 maxlength) wait until composition ends, and the
+// controlled value matches what the user sees in the meantime.
+function useCappedComposition(limit: number, maxLength: number, commit: (value: string) => void) {
+  const [composing, setComposing] = useState(false);
+  const composingRef = useRef(false);
+  return {
+    maxLength: composing ? undefined : maxLength,
+    onCompositionStart: () => {
+      composingRef.current = true;
+      setComposing(true);
+    },
+    onCompositionEnd: (raw: string) => {
+      composingRef.current = false;
+      setComposing(false);
+      commit(capped(raw, limit));
+    },
+    onInput: (raw: string) => {
+      commit(composingRef.current ? raw : capped(raw, limit));
+    },
+  };
+}
+
 export function DraftEditDialog<T>({
   start, mode = 'draft', verified = false, needsQuote = true, where,
   onChange, onValidateQuote, onSave, onSaved, onClose,
@@ -68,6 +92,23 @@ export function DraftEditDialog<T>({
   const storedQuote = start.quote;
   const values: DraftEditValues = { q, one, ptsText, deep, quote };
   const canSave = cardCanSave(values, needsQuote);
+  const limits = {
+    q: limitOf(DRAFT_LIMITS.q, start.q),
+    one: limitOf(DRAFT_LIMITS.one, start.one),
+    pts: limitOf(DRAFT_LIMITS.pts, start.ptsText),
+    deep: limitOf(DRAFT_LIMITS.deep, start.deep),
+    quote: limitOf(DRAFT_LIMITS.quote, start.quote),
+  };
+  const qCap = useCappedComposition(limits.q, nativeMaxLength(DRAFT_LIMITS.q, start.q),
+    (next) => { setQ(next); change({ q: next }); });
+  const oneCap = useCappedComposition(limits.one, nativeMaxLength(DRAFT_LIMITS.one, start.one),
+    (next) => { setOne(next); change({ one: next }); });
+  const ptsCap = useCappedComposition(limits.pts, nativeMaxLength(DRAFT_LIMITS.pts, start.ptsText),
+    (next) => { setPtsText(next); change({ ptsText: next }); });
+  const deepCap = useCappedComposition(limits.deep, nativeMaxLength(DRAFT_LIMITS.deep, start.deep),
+    (next) => { setDeep(next); change({ deep: next }); });
+  const quoteCap = useCappedComposition(limits.quote, nativeMaxLength(DRAFT_LIMITS.quote, start.quote),
+    (next) => changeQuote(next));
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -117,9 +158,16 @@ export function DraftEditDialog<T>({
     setSaving(true);
     setError('');
     try {
-      let payload: DraftEditValues = { ...values, quote: needsQuote ? quote.trim() : '' };
+      const safeQuote = capped(quote, limits.quote).trim();
+      const payload: DraftEditValues = {
+        q: capped(q, limits.q),
+        one: capped(one, limits.one),
+        ptsText: capped(ptsText, limits.pts),
+        deep: capped(deep, limits.deep),
+        quote: needsQuote ? safeQuote : '',
+      };
       if (needsQuote) {
-        const changed = quote.trim() !== storedQuote.trim();
+        const changed = safeQuote !== storedQuote.trim();
         if (mode === 'draft') {
           if (onValidateQuote) {
             const ok = await onValidateQuote(payload.quote);
@@ -131,7 +179,6 @@ export function DraftEditDialog<T>({
         } else if (!changed) {
           setState(verified ? 'ok' : 'missing');
         }
-        payload = { ...payload, quote: quote.trim() };
       }
       const result = await onSave(payload);
       onSaved(result);
@@ -188,48 +235,46 @@ export function DraftEditDialog<T>({
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-q" data-testid="ed-q-label">{t('import.drafts.edit.q')}</label>
           <input ref={qRef} id="ed-q" data-testid="ed-q" className={styles.input} value={q}
-            maxLength={nativeMaxLength(DRAFT_LIMITS.q, start.q)} aria-required="true"
-            onChange={(event) => {
-              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.q, start.q));
-              setQ(next); change({ q: next });
-            }} />
+            maxLength={qCap.maxLength} aria-required="true"
+            onCompositionStart={qCap.onCompositionStart}
+            onCompositionEnd={(event) => qCap.onCompositionEnd(event.currentTarget.value)}
+            onChange={(event) => qCap.onInput(event.target.value)} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-one" data-testid="ed-one-label">{t('import.drafts.edit.one')}</label>
           <textarea id="ed-one" data-testid="ed-one" className={styles.textarea} style={{ height: 76 }}
-            value={one} maxLength={nativeMaxLength(DRAFT_LIMITS.one, start.one)} aria-required="true"
-            onChange={(event) => {
-              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.one, start.one));
-              setOne(next); change({ one: next });
-            }} />
+            value={one} maxLength={oneCap.maxLength} aria-required="true"
+            onCompositionStart={oneCap.onCompositionStart}
+            onCompositionEnd={(event) => oneCap.onCompositionEnd(event.currentTarget.value)}
+            onChange={(event) => oneCap.onInput(event.target.value)} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-pts" data-testid="ed-pts-label">
             {t(mode === 'write' ? 'card.write.pts' : 'import.drafts.edit.pts')}
           </label>
           <textarea id="ed-pts" data-testid="ed-pts" className={styles.textarea} style={{ height: 116 }}
-            value={ptsText} maxLength={nativeMaxLength(DRAFT_LIMITS.pts, start.ptsText)}
-            onChange={(event) => {
-              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.pts, start.ptsText));
-              setPtsText(next); change({ ptsText: next });
-            }} />
+            value={ptsText} maxLength={ptsCap.maxLength}
+            onCompositionStart={ptsCap.onCompositionStart}
+            onCompositionEnd={(event) => ptsCap.onCompositionEnd(event.currentTarget.value)}
+            onChange={(event) => ptsCap.onInput(event.target.value)} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-deep" data-testid="ed-deep-label">
             {t(mode === 'write' ? 'card.write.deep' : 'import.drafts.edit.deep')}
           </label>
           <textarea id="ed-deep" data-testid="ed-deep" className={styles.textarea} style={{ height: 92 }}
-            value={deep} maxLength={nativeMaxLength(DRAFT_LIMITS.deep, start.deep)}
-            onChange={(event) => {
-              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.deep, start.deep));
-              setDeep(next); change({ deep: next });
-            }} />
+            value={deep} maxLength={deepCap.maxLength}
+            onCompositionStart={deepCap.onCompositionStart}
+            onCompositionEnd={(event) => deepCap.onCompositionEnd(event.currentTarget.value)}
+            onChange={(event) => deepCap.onInput(event.target.value)} />
         </div>
         {needsQuote && <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-quote" data-testid="ed-quote-label">{t('import.drafts.edit.quote')}</label>
           <textarea id="ed-quote" data-testid="ed-quote" className={styles.textarea} style={{ height: 76 }}
-            value={quote} maxLength={nativeMaxLength(DRAFT_LIMITS.quote, start.quote)} aria-required="true"
-            onChange={(event) => changeQuote(capped(event.target.value, limitOf(DRAFT_LIMITS.quote, start.quote)))}
+            value={quote} maxLength={quoteCap.maxLength} aria-required="true"
+            onCompositionStart={quoteCap.onCompositionStart}
+            onCompositionEnd={(event) => quoteCap.onCompositionEnd(event.currentTarget.value)}
+            onChange={(event) => quoteCap.onInput(event.target.value)}
             onBlur={() => void checkQuote(quote)} />
           <p className={styles.quoteState} data-testid="ed-quote-state" data-state={state} aria-live="polite">
             {state === 'missing' ? quoteMissingText : t(`import.drafts.edit.quote.${state}`)}
