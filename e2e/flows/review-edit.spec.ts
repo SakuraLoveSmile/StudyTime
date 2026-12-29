@@ -1471,3 +1471,35 @@ test('B-FX-50 draft dialog ignores input-method Esc, closes at once during save 
   gate.resolve();
   await expect(page.getByTestId('im-dr-q').filter({ hasText: '草稿保存题' })).toHaveCount(1);
 });
+
+
+test('D-01 FX-NOTICE uses TD-REC-ROW ink, mute and accent colors without underline', async ({ page }) => {
+  withE2EDb((db) => {
+    const card = getReviewQueue(new Date(), db).queue[0]!;
+    setCardMarked(card.id, new Date().toISOString(), db);
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('fx-notice')).toBeVisible();
+  const styles = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    document.body.appendChild(probe);
+    const token = (name: string) => {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    };
+    const read = (id: string) => {
+      const style = getComputedStyle(document.querySelector(`[data-testid="${id}"]`)!);
+      return { color: style.color, line: style.textDecorationLine };
+    };
+    const result = {
+      ink: token('--sx-ink'), mute: token('--sx-mute'), accent: token('--sx-accent'),
+      text: read('fx-notice-text'), hint: read('fx-notice-hint'), go: read('fx-notice-go'), notice: read('fx-notice'),
+    };
+    probe.remove();
+    return result;
+  });
+  expect(styles.text).toEqual({ color: styles.ink, line: 'none' });
+  expect(styles.hint).toEqual({ color: styles.mute, line: 'none' });
+  expect(styles.go).toEqual({ color: styles.accent, line: 'none' });
+  expect(styles.notice.line).toBe('none');
+});

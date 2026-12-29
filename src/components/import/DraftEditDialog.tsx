@@ -107,7 +107,12 @@ export function DraftEditDialog<T>({
       let payload: DraftEditValues = { ...values, quote: needsQuote ? quote.trim() : '' };
       if (needsQuote) {
         const changed = quote.trim() !== storedQuote.trim();
-        if (changed && onValidateQuote) {
+        if (mode === 'draft') {
+          if (onValidateQuote) {
+            const ok = await onValidateQuote(payload.quote);
+            setState(ok ? 'ok' : 'missing');
+          }
+        } else if (changed && onValidateQuote) {
           const ok = await onValidateQuote(payload.quote);
           setState(ok ? 'ok' : 'missing');
         } else if (!changed) {

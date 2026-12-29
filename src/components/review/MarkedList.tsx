@@ -89,7 +89,10 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
     setSeenCards(cards);
     setRows(cards);
     setTakenOver(false);
-    if (cards.length > 0) setCleared(false);
+    if (cards.length > 0) {
+      if (cleared) setSaid(null);
+      setCleared(false);
+    }
   }
 
   useEffect(() => {
@@ -125,9 +128,13 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
     const next = current.filter((card) => card.id !== cardId);
     setRows(next);
     setTakenOver(true);
-    setSaid({ state, before: next[index]?.id ?? null });
     setFailed(null);
-    if (next.length === 0) setCleared(true);
+    if (next.length === 0) {
+      setCleared(true);
+      setSaid(null);
+    } else {
+      setSaid({ state, before: next[index]?.id ?? null });
+    }
     if (nextDue !== null) setDue(nextDue);
     onHandled?.(cardId, nextDue);
     speak(saidText(state));

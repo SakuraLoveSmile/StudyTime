@@ -6,10 +6,12 @@
   padding: 10px 12px;
   border-radius: var(--sx-radius-md);
   background: var(--sx-soft);
+  color: var(--sx-ink);
+  text-decoration: none;
 }
 .notice:hover { background: var(--sx-accent-soft); }
 .texts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; }
-.text { font-size: var(--sx-text-base); }
+.text { font-size: var(--sx-text-base); color: var(--sx-ink); text-decoration: none; }
 .hint { font-size: var(--sx-text-sm); color: var(--sx-mute); }
 .go {
   flex: none;
@@ -17,4 +19,5 @@
   font-weight: 600;
   color: var(--sx-accent);
   white-space: nowrap;
+  text-decoration: none;
 }

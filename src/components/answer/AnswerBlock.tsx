@@ -55,6 +55,7 @@ export function AnswerBlock({
   const id = useId();
   const tabs = answerTabs(card);
   const active: Tab = tabs.includes(selected) ? selected : 'one';
+  if (active !== selected) setSelected(active);
 
   async function generate(index: number) {
     const current = chips[index];

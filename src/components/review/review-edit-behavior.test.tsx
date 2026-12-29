@@ -253,6 +253,43 @@ describe('P2-09 component behavior', () => {
     cleanup();
   });
 
+  it('D-02 clearing the last row clears FX-SAID and a later list does not inherit it', async () => {
+    handleCard.mockResolvedValue({ ok: true, outcome: 'done', due: 1 });
+    const cardB = { ...card, id: 'card-b', q: 'Second' };
+    const view = render(<MarkedList place="page" cards={[card]} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('fx-row-pause'));
+    await waitFor(() => expect(screen.getByTestId('fx-clear')).toBeVisible());
+    expect(screen.queryByTestId('fx-said')).toBeNull();
+    view.rerender(<MarkedList place="page" cards={[cardB]} />);
+    await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(1));
+    expect(screen.queryByTestId('fx-said')).toBeNull();
+  });
+
+  it('D-03 emptying the selected tab resets selection to one and keeps it when content returns', () => {
+    const full = { ...card, pts: ['point'], deep: 'deep answer' };
+    const { rerender } = render(<AnswerBlock card={full} sourceId="s" />);
+    fireEvent.click(screen.getAllByTestId('an-tab').find((el) => el.getAttribute('data-tab') === 'deep')!);
+    expect(screen.getAllByTestId('an-tab').find((el) => el.getAttribute('aria-selected') === 'true')).toHaveAttribute('data-tab', 'deep');
+    rerender(<AnswerBlock card={{ ...full, deep: '' }} sourceId="s" />);
+    expect(screen.getAllByTestId('an-tab').find((el) => el.getAttribute('aria-selected') === 'true')).toHaveAttribute('data-tab', 'one');
+    rerender(<AnswerBlock card={full} sourceId="s" />);
+    expect(screen.getAllByTestId('an-tab').find((el) => el.getAttribute('aria-selected') === 'true')).toHaveAttribute('data-tab', 'one');
+    expect(screen.getByTestId('an-pane')).toHaveAttribute('data-pane', 'one');
+  });
+
+  it('D-04 draft save revalidates an unchanged quote', async () => {
+    const validate = vi.fn(async () => true);
+    const save = vi.fn(async () => ({ id: 'draft', q: 'Question', a: 'Answer', quote: 'old quote', verified: true }));
+    render(<DraftEditDialog start={{ q: 'Question', one: 'Answer', ptsText: '', deep: '', quote: 'old quote' }}
+      verified={false} initialQuoteState="missing" onValidateQuote={validate} onSave={save}
+      onSaved={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(validate).toHaveBeenCalledWith('old quote');
+    expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+  });
+
   it('B-FX-30 keeps a row error after failure and clears it on retry', async () => {
     handleCard.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true, outcome: 'done', due: 2 });
     render(<MarkedList place="page" cards={[card]} />);
