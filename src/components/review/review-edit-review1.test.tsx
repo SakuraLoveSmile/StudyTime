@@ -108,19 +108,35 @@ describe('P2-09 first review regression tests', () => {
     }
   });
 
-  it('R2-01 a server refresh after handling a row adopts the new waiting cards including a new C', async () => {
+  it('R1-01 before the first handled row a refresh brings newly marked cards', () => {
+    const view = render(<MarkedList place="page" cards={[card, card2]} />);
+    expect(screen.getAllByTestId('fx-row')).toHaveLength(2);
+    view.rerender(<MarkedList place="page" cards={[card2, card3]} />);
+    expect(screen.getAllByTestId('fx-row').map((el) => el.getAttribute('data-card'))).toEqual([card2.id, card3.id]);
+    expect(screen.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
+    expect(screen.getByText(card3.q)).toBeVisible();
+    expect(screen.queryByTestId('fx-said')).toBeNull();
+  });
+
+  it('R1-01 after the first handled row a refresh keeps rows, said and the open edit dialog input', async () => {
     handleCard.mockResolvedValue({ ok: true, outcome: 'done', due: 22 });
     const view = render(<MarkedList place="page" cards={[card, card2]} />);
     await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(2));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
     fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-back"]')!);
     await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(1));
-    view.rerender(<MarkedList place="page" cards={[card2, card3]} />);
-    await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(2));
-    expect(screen.getAllByTestId('fx-row').map((el) => el.getAttribute('data-card'))).toEqual([card2.id, card3.id]);
-    expect(screen.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
-    expect(screen.getByText(card3.q)).toBeVisible();
     expect(screen.getByTestId('fx-said')).toHaveTextContent(t('marked.said.back'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('fx-row-edit'));
+    await waitFor(() => expect(screen.getByTestId('ed-dialog')).toBeVisible());
+    fireEvent.change(screen.getByTestId('ed-q'), { target: { value: 'typed while open' } });
+    view.rerender(<MarkedList place="page" cards={[card3]} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.getAllByTestId('fx-row').map((el) => el.getAttribute('data-card'))).toEqual([card2.id]);
+    expect(screen.getByTestId('fx-said')).toHaveTextContent(t('marked.said.back'));
+    expect(screen.getByTestId('ed-dialog')).toBeVisible();
+    expect(screen.getByTestId('ed-q')).toHaveValue('typed while open');
+    expect(screen.queryByText(card3.q)).toBeNull();
   });
 
   it('D-2 boot mark that resolves stale arms the half-second click guard', async () => {

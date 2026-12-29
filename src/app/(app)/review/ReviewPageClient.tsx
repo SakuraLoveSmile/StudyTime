@@ -167,7 +167,7 @@ export function ReviewPageClient({
       setIntervals(previewIntervals(next.fields, new Date(), { maxIntervalDays: next.maxIntervalDays }));
     }
     if (next.phase !== 'boot') revealAfterBoot.current = null;
-    if ((next.phase === 'done' || next.phase === 'empty') && !(before.phase === 'done' || before.phase === 'empty')) {
+    if ((next.phase === 'done' || next.phase === 'empty') && next.phase !== before.phase) {
       setRoundToken((token) => token + 1);
     }
     currentRef.current = next;

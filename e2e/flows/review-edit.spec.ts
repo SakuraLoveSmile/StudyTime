@@ -1346,7 +1346,7 @@ test('D-3 a new own-card refresh keeps focus in an open card menu', async ({ pag
 });
 
 
-test('R2-01 handling a waiting card adopts the server refresh with a newly marked card', async ({ page }) => {
+test('R1-01 after the first handled row a server refresh keeps the local list and said', async ({ page }) => {
   const ids = withE2EDb((db) => {
     const queue = getReviewQueue(new Date(), db).queue;
     const [a, b, c] = queue;
@@ -1356,19 +1356,18 @@ test('R2-01 handling a waiting card adopts the server refresh with a newly marke
   });
   await page.goto('/review/marked');
   await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
-  await expect(page.getByTestId('fx-row')).toHaveCount(2);
-  expect(await page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.a.id, ids.b.id]);
   await settle(page);
   withE2EDb((db) => {
     db.$client.prepare('update cards set marked_at = ? where id = ?').run('2026-12-28T10:02:00.000Z', ids.c.id);
   });
   await page.getByTestId('fx-row-back').first().click();
   await expect(page.getByTestId('fx-said')).toHaveText('已放回复习');
-  await expect.poll(() => page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.b.id, ids.c.id]);
-  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
-  await expect(page.getByTestId('fx-row').filter({ hasText: ids.c.q })).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '1');
+  expect(await page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.b.id]);
+  await expect(page.getByTestId('fx-row').filter({ hasText: ids.c.q })).toHaveCount(0);
+  await expect(page.getByTestId('fx-said')).toHaveText('已放回复习');
 });
-
 
 test('B-FX-19 Cmd+Z is left to the browser in guarded cases and only undoes typing in rv-input', async ({ page }) => {
   await openReview(page);
@@ -1502,4 +1501,135 @@ test('D-01 FX-NOTICE uses TD-REC-ROW ink, mute and accent colors without underli
   expect(styles.hint).toEqual({ color: styles.mute, line: 'none' });
   expect(styles.go).toEqual({ color: styles.accent, line: 'none' });
   expect(styles.notice.line).toBe('none');
+});
+
+
+test('B-FX-29 handled elsewhere and lost-answer rows leave without extra writes and announce the right result', async ({ page }) => {
+  const ids = withE2EDb((db) => {
+    const queue = getReviewQueue(new Date(), db).queue;
+    const picked = queue.slice(0, 6);
+    picked.forEach((card, index) => {
+      db.$client.prepare('update cards set marked_at = ? where id = ?').run(`2026-12-28T11:0${index}:00.000Z`, card.id);
+    });
+    return picked;
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '6');
+  await settle(page);
+  let dropNext = false;
+  await page.route('**/review/marked', async (route) => {
+    const request = route.request();
+    if (dropNext && request.method() === 'POST' && request.headers()['next-action']) {
+      dropNext = false;
+      await route.fetch();
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+  const row = (id: string) => page.locator(`[data-testid="fx-row"][data-card="${id}"]`);
+
+  // back on a card already back in review: idempotent, says back, writes nothing
+  withE2EDb((db) => setCardMarked(ids[0]!.id, null, db));
+  await row(ids[0]!.id).getByTestId('fx-row-back').click();
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'back');
+  await expect(page.getByTestId('fx-said')).toHaveText('已放回复习');
+  await expect(row(ids[0]!.id)).toHaveCount(0);
+  expect(withE2EDb((db) => db.$client.prepare('select marked_at, paused_at, deleted_at from cards where id = ?').get(ids[0]!.id))).toEqual({ marked_at: null, paused_at: null, deleted_at: null });
+
+  // pause on a card already returned elsewhere: gone, and it stays un-paused
+  withE2EDb((db) => setCardMarked(ids[1]!.id, null, db));
+  await settle(page);
+  await row(ids[1]!.id).getByTestId('fx-row-pause').click();
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'gone');
+  await expect(page.getByTestId('fx-said')).toHaveText('这张卡已经在别处处理过了');
+  await expect(row(ids[1]!.id)).toHaveCount(0);
+  expect(withE2EDb((db) => db.$client.prepare('select marked_at, paused_at, deleted_at from cards where id = ?').get(ids[1]!.id))).toEqual({ marked_at: null, paused_at: null, deleted_at: null });
+
+  // delete on a card paused elsewhere: gone, and it stays paused instead of deleted
+  withE2EDb((db) => setCardPaused(ids[2]!.id, true, db));
+  await settle(page);
+  await row(ids[2]!.id).getByTestId('fx-row-delete').click();
+  await expect(page.getByTestId('mg-card-confirm')).toBeVisible();
+  await settle(page);
+  await page.getByTestId('mg-card-confirm-ok').click();
+  await expect(page.getByTestId('mg-card-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'gone');
+  await expect(row(ids[2]!.id)).toHaveCount(0);
+  expect(withE2EDb((db) => db.$client.prepare('select marked_at, paused_at, deleted_at from cards where id = ?').get(ids[2]!.id))).toMatchObject({ paused_at: expect.any(String), deleted_at: null });
+
+  // lost pause answer: first write lands but reply is cut, retry says paused without a new failure
+  dropNext = true;
+  await settle(page);
+  await row(ids[3]!.id).getByTestId('fx-row-pause').click();
+  await expect(page.getByTestId('fx-row-err')).toHaveText('暂停失败，请重试');
+  expect(withE2EDb((db) => db.$client.prepare('select paused_at from cards where id = ?').get(ids[3]!.id))).toMatchObject({ paused_at: expect.any(String) });
+  await settle(page);
+  await row(ids[3]!.id).getByTestId('fx-row-pause').click();
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'paused');
+  await expect(page.getByTestId('fx-said')).toHaveText('已暂停');
+  await expect(row(ids[3]!.id)).toHaveCount(0);
+
+  // lost delete answer: first write lands but reply is cut, retry says deleted
+  dropNext = true;
+  await settle(page);
+  await row(ids[4]!.id).getByTestId('fx-row-delete').click();
+  await expect(page.getByTestId('mg-card-confirm')).toBeVisible();
+  await settle(page);
+  await page.getByTestId('mg-card-confirm-ok').click();
+  await expect(page.getByText('删除失败，请重试')).toBeVisible();
+  expect(withE2EDb((db) => db.$client.prepare('select deleted_at from cards where id = ?').get(ids[4]!.id))).toMatchObject({ deleted_at: expect.any(String) });
+  await settle(page);
+  await page.getByTestId('mg-card-confirm-ok').click();
+  await expect(page.getByTestId('mg-card-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'deleted');
+  await expect(page.getByTestId('fx-said')).toHaveText('已删除');
+  await expect(row(ids[4]!.id)).toHaveCount(0);
+});
+
+test('B-FX-29 editing still saves a card returned elsewhere as saved and a deleted card shows card.save.gone then leaves gone', async ({ page }) => {
+  const picked = withE2EDb((db) => {
+    const queue = getReviewQueue(new Date(), db).queue;
+    const cards = queue.slice(0, 3);
+    cards.forEach((card, index) => {
+      db.$client.prepare('update cards set marked_at = ? where id = ?').run(`2026-12-28T12:0${index}:00.000Z`, card.id);
+    });
+    return cards;
+  });
+  const [first, second] = picked as [typeof picked[number], typeof picked[number], typeof picked[number]];
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '3');
+  await settle(page);
+  const row = (id: string) => page.locator(`[data-testid="fx-row"][data-card="${id}"]`);
+
+  // still exists but no longer waiting: edit saves and the row leaves with saved
+  await row(first.id).getByTestId('fx-row-edit').click();
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await settle(page);
+  await page.getByTestId('ed-one').fill('改后的一句话');
+  withE2EDb((db) => setCardMarked(first.id, null, db));
+  await page.getByTestId('ed-save').click();
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'saved');
+  await expect(page.getByTestId('fx-said')).toHaveText('改好了');
+  await expect(row(first.id)).toHaveCount(0);
+  expect(withE2EDb((db) => db.$client.prepare('select one, marked_at from cards where id = ?').get(first.id))).toEqual({ one: '改后的一句话', marked_at: null });
+
+  // deleted elsewhere: dialog stays with card.save.gone; cancel leaves the row with gone
+  await settle(page);
+  await row(second.id).getByTestId('fx-row-edit').click();
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await settle(page);
+  await page.getByTestId('ed-one').fill('不该保存');
+  withE2EDb((db) => softDeleteCard(second.sourceId, second.id, db));
+  await page.getByTestId('ed-save').click();
+  await expect(page.getByTestId('ed-save-state')).toHaveText('保存失败：这张卡已经删掉了');
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await settle(page);
+  await page.getByTestId('ed-cancel').click();
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('fx-said')).toHaveAttribute('data-state', 'gone');
+  await expect(page.getByTestId('fx-said')).toHaveText('这张卡已经在别处处理过了');
+  await expect(row(second.id)).toHaveCount(0);
+  expect(withE2EDb((db) => db.$client.prepare('select one, deleted_at from cards where id = ?').get(second.id))).toMatchObject({ one: second.one, deleted_at: expect.any(String) });
 });

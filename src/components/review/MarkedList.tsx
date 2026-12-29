@@ -85,13 +85,15 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
   }
 
   if (cards !== seenCards) {
-    // A newer server list replaces local removals, including cards marked elsewhere.
     setSeenCards(cards);
-    setRows(cards);
-    setTakenOver(false);
-    if (cards.length > 0) {
-      if (cleared) setSaid(null);
-      setCleared(false);
+    // IF-19: until the first row is handled this list follows the cards handed in.
+    if (!takenOver) {
+      setRows(cards);
+      setTakenOver(false);
+      if (cards.length > 0) {
+        if (cleared) setSaid(null);
+        setCleared(false);
+      }
     }
   }
 

@@ -262,7 +262,12 @@ describe('P2-09 component behavior', () => {
     await waitFor(() => expect(screen.getByTestId('fx-clear')).toBeVisible());
     expect(screen.queryByTestId('fx-said')).toBeNull();
     view.rerender(<MarkedList place="page" cards={[cardB]} />);
-    await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(1));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.queryByTestId('fx-row')).toBeNull();
+    expect(screen.queryByTestId('fx-said')).toBeNull();
+    view.unmount();
+    render(<MarkedList place="page" cards={[cardB]} />);
+    expect(screen.getAllByTestId('fx-row')).toHaveLength(1);
     expect(screen.queryByTestId('fx-said')).toBeNull();
   });
 
@@ -288,6 +293,52 @@ describe('P2-09 component behavior', () => {
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(validate).toHaveBeenCalledWith('old quote');
     expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+  });
+
+  it('R1-02 a done to empty round transition replaces the part list instance', async () => {
+    handleCard.mockResolvedValue({ ok: true, outcome: 'done', due: 1 });
+    const doneSnapshot: ReviewSessionSnapshot = { phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [card], last: null };
+    const emptySnapshot: ReviewSessionSnapshot = { phase: 'empty', nextDue: 0, due: 0, marked: [], last: null };
+    const readAction = vi.fn<() => Promise<ReviewSessionSnapshot>>()
+      .mockResolvedValueOnce(doneSnapshot).mockResolvedValueOnce(emptySnapshot);
+    render(<ReviewPageClient initial={doneSnapshot} readAction={readAction} />);
+    await waitFor(() => expect(readAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('fx-row')).toBeVisible());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('fx-row-back'));
+    await waitFor(() => expect(screen.getByTestId('fx-clear')).toHaveAttribute('data-state', 'handled'));
+    await waitFor(() => expect(screen.getByTestId('fx-more')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-more'));
+    await waitFor(() => expect(screen.getByTestId('rv-empty-title')).toBeVisible());
+    expect(screen.queryByTestId('fx-clear')).toBeNull();
+  });
+
+  it('R1-03 saved edit and closed gone edit show saved and gone branch states', async () => {
+    const other = { ...card, id: 'card-other', q: 'Other' };
+    saveCardEdit.mockResolvedValueOnce({ ok: true, outcome: 'gone', due: 2 });
+    render(<MarkedList place="page" cards={[card, other]} initial={{ dialog: { cardId: card.id, kind: 'edit' } }} />);
+    await waitFor(() => expect(screen.getByTestId('ed-dialog')).toBeVisible());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(screen.queryByTestId('ed-dialog')).toBeNull());
+    expect(screen.getByTestId('fx-said')).toHaveAttribute('data-state', 'saved');
+    expect(screen.getByTestId('fx-said')).toHaveTextContent(t('marked.said.saved'));
+    expect(screen.getAllByTestId('fx-row')).toHaveLength(1);
+    cleanup();
+
+    saveCardEdit.mockResolvedValueOnce({ ok: false, gone: 'card' });
+    render(<MarkedList place="page" cards={[card, other]} initial={{ dialog: { cardId: card.id, kind: 'edit' } }} />);
+    await waitFor(() => expect(screen.getByTestId('ed-dialog')).toBeVisible());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(screen.getByTestId('ed-save-state')).toHaveTextContent(t('card.save.gone')));
+    expect(screen.getByTestId('ed-dialog')).toBeVisible();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('ed-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('ed-dialog')).toBeNull());
+    expect(screen.getByTestId('fx-said')).toHaveAttribute('data-state', 'gone');
+    expect(screen.getByTestId('fx-said')).toHaveTextContent(t('marked.said.gone'));
+    expect(screen.getAllByTestId('fx-row')).toHaveLength(1);
   });
 
   it('B-FX-30 keeps a row error after failure and clears it on retry', async () => {
