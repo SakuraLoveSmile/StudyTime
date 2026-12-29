@@ -46,3 +46,30 @@ it('D-3 a refresh that brings a new own card keeps focus in an open card menu', 
   expect(screen.getByTestId('fx-menu-edit')).toHaveFocus();
   expect(screen.getAllByTestId('ls-card').some((el) => el.getAttribute('data-card') === newId)).toBe(true);
 });
+
+it('R1-07 a retried write whose card is already mounted opens it and focuses its head', async () => {
+  const user = userEvent.setup();
+  const { lesson, lessonOpen, shell } = fixtureView('lesson-read');
+  const original = lesson!;
+  createOwnCard.mockRejectedValueOnce(new Error('response lost'));
+  const view = render(<Shell view={shell}><LessonScreen view={original} initialOpen={lessonOpen} /></Shell>);
+  await user.click(screen.getAllByTestId('fx-write')[0]!);
+  await user.type(screen.getByTestId('ed-q'), '\u81ea\u5199\u9898\u76ee');
+  await user.type(screen.getByTestId('ed-one'), '\u81ea\u5199\u7b54\u6848');
+  await user.click(screen.getByTestId('ed-save'));
+  await waitFor(() => expect(createOwnCard).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByTestId('ed-save-state')).toBeInTheDocument());
+  const newId = (createOwnCard.mock.calls[0]![0] as { id: string }).id;
+  const newCard = { ...original.sections[0]!.cards[0]!, id: newId, q: '\u81ea\u5199\u9898\u76ee', one: '\u81ea\u5199\u7b54\u6848', own: true as const, kind: 'own' as const };
+  const updated = { ...original, sections: original.sections.map((section, index) => index === 0 ? { ...section, cards: [...section.cards, newCard] } : section) };
+  const cardEl = () => screen.getAllByTestId('ls-card').find((el) => el.getAttribute('data-card') === newId)!;
+  // The card was saved already; another card's pause refreshes the page in place, so
+  // the new card is mounted collapsed while the dialog still holds its text.
+  view.rerender(<Shell view={shell}><LessonScreen view={updated} initialOpen={lessonOpen} /></Shell>);
+  expect(cardEl()).toHaveAttribute('data-open', 'false');
+  createOwnCard.mockResolvedValueOnce({ ok: true });
+  await user.click(screen.getByTestId('ed-save'));
+  await waitFor(() => expect(screen.queryByTestId('ed-dialog')).toBeNull());
+  await waitFor(() => expect(cardEl()).toHaveAttribute('data-open', 'true'));
+  await waitFor(() => expect(cardEl().querySelector('[data-testid="ls-card-head"]')).toHaveFocus());
+});

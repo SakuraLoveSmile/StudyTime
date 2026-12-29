@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnswerBlock } from '@/components/answer/AnswerBlock';
 import { CardManage } from '@/components/manage/CardManage';
@@ -36,6 +36,17 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
   // Mount the answer on first open, then keep its tab state through collapses.
   const [state, setState] = useState<'unopened' | 'open' | 'closed'>(initialOpen ? 'open' : 'unopened');
   const [sourceOpen, setSourceOpen] = useState(initialOpen?.source ?? false);
+  // A card already mounted (e.g. refreshed in place while its write was kept) still opens
+  // when its open request arrives later (§5.13.3, B-FX-44).
+  const initialOpenRef = useRef(initialOpen);
+  useEffect(() => {
+    const previous = initialOpenRef.current;
+    initialOpenRef.current = initialOpen;
+    if (initialOpen && !previous) {
+      setState('open');
+      setSourceOpen(initialOpen.source ?? false);
+    }
+  }, [initialOpen]);
   const [localPaused, setLocalPaused] = useState<{ card: CardView; value: boolean }>({ card, value: card.paused });
   const paused = localPaused.card === card ? localPaused.value : card.paused;
   const cardMarked = card.marked === true;
