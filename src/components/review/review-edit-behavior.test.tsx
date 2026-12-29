@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnswerBlock } from '@/components/answer/AnswerBlock';
 import { DraftEditDialog } from '@/components/import/DraftEditDialog';
@@ -459,5 +460,34 @@ describe('P2-09 component behavior', () => {
     expect(save).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(save);
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
+
+  it('R1-04 the field limit counts Unicode code points, so 200 emoji fit in the question field', async () => {
+    const user = userEvent.setup();
+    render(<DraftEditDialog start={{ q: '', one: '', ptsText: '', deep: '', quote: '' }} mode="write" needsQuote={false}
+      onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const q = screen.getByTestId('ed-q');
+    await user.click(q);
+    await user.paste('😀'.repeat(200));
+    expect(Array.from((q as HTMLInputElement).value)).toHaveLength(200);
+    await user.type(q, '😀');
+    expect(Array.from((q as HTMLInputElement).value)).toHaveLength(200);
+    await user.clear(q);
+    await user.paste('a'.repeat(200));
+    expect((q as HTMLInputElement).value).toHaveLength(200);
+    await user.type(q, 'a');
+    expect((q as HTMLInputElement).value).toHaveLength(200);
+  });
+
+  it('R1-04 an edited card whose stored question already holds 200 emoji can stay that long and cannot grow', async () => {
+    const user = userEvent.setup();
+    const long = '😀'.repeat(200);
+    render(<DraftEditDialog start={{ q: long, one: 'Answer', ptsText: '', deep: '', quote: '' }} mode="edit" needsQuote={false}
+      onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const q = screen.getByTestId('ed-q');
+    expect(Array.from((q as HTMLInputElement).value)).toHaveLength(200);
+    await user.click(q);
+    await user.paste('😀');
+    expect(Array.from((q as HTMLInputElement).value)).toHaveLength(200);
   });
 });

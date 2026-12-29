@@ -30,8 +30,20 @@ interface Props<T> {
   initialError?: string;
 }
 
-function maxLength(limit: number, start: string): number {
+function limitOf(limit: number, start: string): number {
   return Math.max(limit, charCount(start));
+}
+
+// The limit counts Unicode code points (P1-01 §5.1); a code point can take two UTF-16
+// units, which is what the native maxlength counts, so its ceiling is twice the limit and
+// the real cap is applied in `capped` on every change.
+function nativeMaxLength(limit: number, start: string): number {
+  return limitOf(limit, start) * 2;
+}
+
+function capped(value: string, limit: number): string {
+  const chars = Array.from(value);
+  return chars.length > limit ? chars.slice(0, limit).join('') : value;
 }
 
 export function DraftEditDialog<T>({
@@ -176,36 +188,49 @@ export function DraftEditDialog<T>({
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-q" data-testid="ed-q-label">{t('import.drafts.edit.q')}</label>
           <input ref={qRef} id="ed-q" data-testid="ed-q" className={styles.input} value={q}
-            maxLength={maxLength(DRAFT_LIMITS.q, start.q)} aria-required="true"
-            onChange={(event) => { setQ(event.target.value); change({ q: event.target.value }); }} />
+            maxLength={nativeMaxLength(DRAFT_LIMITS.q, start.q)} aria-required="true"
+            onChange={(event) => {
+              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.q, start.q));
+              setQ(next); change({ q: next });
+            }} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-one" data-testid="ed-one-label">{t('import.drafts.edit.one')}</label>
           <textarea id="ed-one" data-testid="ed-one" className={styles.textarea} style={{ height: 76 }}
-            value={one} maxLength={maxLength(DRAFT_LIMITS.one, start.one)} aria-required="true"
-            onChange={(event) => { setOne(event.target.value); change({ one: event.target.value }); }} />
+            value={one} maxLength={nativeMaxLength(DRAFT_LIMITS.one, start.one)} aria-required="true"
+            onChange={(event) => {
+              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.one, start.one));
+              setOne(next); change({ one: next });
+            }} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-pts" data-testid="ed-pts-label">
             {t(mode === 'write' ? 'card.write.pts' : 'import.drafts.edit.pts')}
           </label>
           <textarea id="ed-pts" data-testid="ed-pts" className={styles.textarea} style={{ height: 116 }}
-            value={ptsText} maxLength={maxLength(DRAFT_LIMITS.pts, start.ptsText)}
-            onChange={(event) => { setPtsText(event.target.value); change({ ptsText: event.target.value }); }} />
+            value={ptsText} maxLength={nativeMaxLength(DRAFT_LIMITS.pts, start.ptsText)}
+            onChange={(event) => {
+              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.pts, start.ptsText));
+              setPtsText(next); change({ ptsText: next });
+            }} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-deep" data-testid="ed-deep-label">
             {t(mode === 'write' ? 'card.write.deep' : 'import.drafts.edit.deep')}
           </label>
           <textarea id="ed-deep" data-testid="ed-deep" className={styles.textarea} style={{ height: 92 }}
-            value={deep} maxLength={maxLength(DRAFT_LIMITS.deep, start.deep)}
-            onChange={(event) => { setDeep(event.target.value); change({ deep: event.target.value }); }} />
+            value={deep} maxLength={nativeMaxLength(DRAFT_LIMITS.deep, start.deep)}
+            onChange={(event) => {
+              const next = capped(event.target.value, limitOf(DRAFT_LIMITS.deep, start.deep));
+              setDeep(next); change({ deep: next });
+            }} />
         </div>
         {needsQuote && <div className={styles.field}>
           <label className={styles.label} htmlFor="ed-quote" data-testid="ed-quote-label">{t('import.drafts.edit.quote')}</label>
           <textarea id="ed-quote" data-testid="ed-quote" className={styles.textarea} style={{ height: 76 }}
-            value={quote} maxLength={maxLength(DRAFT_LIMITS.quote, start.quote)} aria-required="true"
-            onChange={(event) => changeQuote(event.target.value)} onBlur={() => void checkQuote(quote)} />
+            value={quote} maxLength={nativeMaxLength(DRAFT_LIMITS.quote, start.quote)} aria-required="true"
+            onChange={(event) => changeQuote(capped(event.target.value, limitOf(DRAFT_LIMITS.quote, start.quote)))}
+            onBlur={() => void checkQuote(quote)} />
           <p className={styles.quoteState} data-testid="ed-quote-state" data-state={state} aria-live="polite">
             {state === 'missing' ? quoteMissingText : t(`import.drafts.edit.quote.${state}`)}
           </p>

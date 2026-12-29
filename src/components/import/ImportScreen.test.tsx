@@ -363,11 +363,14 @@ it('B-ED-05 disables save for empty required fields and respects maxlength', asy
   const save = vi.fn();
   mount('edit-open', { onValidateQuote: vi.fn(async () => true), onSaveDraft: save });
   const q = screen.getByTestId('ed-q');
-  expect(q).toHaveAttribute('maxlength', '200');
-  expect(screen.getByTestId('ed-one')).toHaveAttribute('maxlength', '500');
-  expect(screen.getByTestId('ed-pts')).toHaveAttribute('maxlength', '1000');
-  expect(screen.getByTestId('ed-deep')).toHaveAttribute('maxlength', '1000');
-  expect(screen.getByTestId('ed-quote')).toHaveAttribute('maxlength', '300');
+  // The limit counts Unicode code points (P1-01 §5.1); the native maxlength counts UTF-16
+  // units (at most two per code point), so its ceiling is twice the limit and the dialog
+  // caps the value by code points on change (R1-04).
+  expect(q).toHaveAttribute('maxlength', '400');
+  expect(screen.getByTestId('ed-one')).toHaveAttribute('maxlength', '1000');
+  expect(screen.getByTestId('ed-pts')).toHaveAttribute('maxlength', '2000');
+  expect(screen.getByTestId('ed-deep')).toHaveAttribute('maxlength', '2000');
+  expect(screen.getByTestId('ed-quote')).toHaveAttribute('maxlength', '600');
   await user.clear(q);
   expect(screen.getByTestId('ed-save')).toHaveAttribute('aria-disabled', 'true');
   await user.click(screen.getByTestId('ed-save'));
