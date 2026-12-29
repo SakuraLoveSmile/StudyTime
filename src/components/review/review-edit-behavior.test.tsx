@@ -295,6 +295,53 @@ describe('P2-09 component behavior', () => {
     expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
   });
 
+  it('D-01 a snapshot with a new session clears typed input even when the same card is in front', async () => {
+    const last = { kind: 'rated' as const, id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 as const };
+    const undoAction = vi.fn(async () => ({
+      outcome: 'refused-day' as const,
+      snapshot: activeSnapshot({ step: { sessionId: 'new-session', revision: 0, cardId: card.id }, card, index: 1, total: 2, last: null }),
+    }));
+    render(<ReviewPageClient initial={activeSnapshot({ last })} undoAction={undoAction} readAction={vi.fn(async () => activeSnapshot({ last }))} />);
+    await waitFor(() => expect(screen.getByTestId('fx-undo')).toBeVisible());
+    fireEvent.change(screen.getByTestId('rv-input'), { target: { value: 'yesterday draft' } });
+    expect(screen.getByTestId('rv-input')).toHaveValue('yesterday draft');
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'refused-day'));
+    expect(screen.getByTestId('rv-input')).toHaveValue('');
+    cleanup();
+
+    const markAction = vi.fn(async () => activeSnapshot({
+      step: { sessionId: 'new-session', revision: 0, cardId: card.id }, card, index: 1, total: 2, last: null,
+    }));
+    render(<ReviewPageClient initial={activeSnapshot()} markAction={markAction} readAction={vi.fn(async () => activeSnapshot())} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.change(screen.getByTestId('rv-input'), { target: { value: 'midnight draft' } });
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'mark-stale'));
+    expect(screen.getByTestId('rv-input')).toHaveValue('');
+  });
+
+  it('B-FX-16 undo from the finished page brings the typed text back with the card', async () => {
+    const done: ReviewSessionSnapshot = {
+      phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [],
+      last: { kind: 'rated', id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 },
+    };
+    const undoAction = vi.fn(async () => ({
+      outcome: 'undone' as const,
+      snapshot: activeSnapshot({ step: { sessionId: 's', revision: 2, cardId: card.id }, last: null }),
+    }));
+    render(<ReviewPageClient initial={activeSnapshot()} rateAction={vi.fn(async () => done)} undoAction={undoAction} readAction={vi.fn(async () => activeSnapshot())} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.change(screen.getByTestId('rv-input'), { target: { value: 'done draft' } });
+    fireEvent.click(screen.getByTestId('rv-reveal'));
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    await waitFor(() => expect(screen.getByTestId('rv-done')).toBeVisible());
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'undone'));
+    expect(screen.getByTestId('rv-mine-text')).toHaveTextContent('done draft');
+  });
+
   it('BLIND2-01 MarkedList hidden status replaces a row failure with the last result', async () => {
     handleCard.mockReset();
     handleCard.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true, outcome: 'done', due: 2 });

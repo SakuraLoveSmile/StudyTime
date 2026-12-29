@@ -70,6 +70,7 @@ export function CardManage({ card, sourceId, paused, initial, onPaused, onDelete
       return;
     }
     setMenuOpen(false);
+    if (next) onMarked?.(false);
     onPaused(next);
     manageRef.current?.focus();
   }
@@ -168,7 +169,7 @@ export function CardManage({ card, sourceId, paused, initial, onPaused, onDelete
         }
         return result;
       }}
-      onSaved={() => { refusedGone.current = false; router.refresh(); }}
+      onSaved={() => { refusedGone.current = false; onMarked?.(false); router.refresh(); }}
       onClose={() => {
         setEditing(null);
         if (refusedGone.current) {

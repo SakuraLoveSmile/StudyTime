@@ -110,6 +110,7 @@ export function ReviewPageClient({
   const [inputs, setInputs] = useState<Map<string, string>>(() => new Map());
   const inputsRef = useRef<Map<string, string>>(new Map());
   const lastTypedRef = useRef<{ cardId: string; text: string } | null>(null);
+  const roundSessionRef = useRef<string | null>(initial.phase === 'active' ? initial.step.sessionId : null);
   const [pageStep, setPageStep] = useState<ReviewStepView | null>(null);
   const [hiddenLast, setHiddenLast] = useState<string | null>(null);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -160,6 +161,12 @@ export function ReviewPageClient({
 
   const applySnapshot = useCallback((next: ReviewPageSnapshot, keepSameStepDraft: boolean, keepSide = false) => {
     const before = currentRef.current;
+    const newRound = next.phase === 'active' && (
+      before.phase === 'active'
+        ? before.step.sessionId !== next.step.sessionId
+        : before.phase !== 'boot' || before.card.id !== next.card.id
+    );
+    if (newRound) clearRoundTexts();
     const unchanged = keepSameStepDraft && sameStep(before, next);
     if (!unchanged && !keepSide) clearUnsubmittedAnswer();
     if (!unchanged && keepSide) revealAfterBoot.current = null;
@@ -170,9 +177,10 @@ export function ReviewPageClient({
     if ((next.phase === 'done' || next.phase === 'empty') && next.phase !== before.phase) {
       setRoundToken((token) => token + 1);
     }
+    if (next.phase === 'active') roundSessionRef.current = next.step.sessionId;
     currentRef.current = next;
     setCurrent(next);
-  }, [clearUnsubmittedAnswer]);
+  }, [clearRoundTexts, clearUnsubmittedAnswer]);
 
   const focusOn = useCallback((snapshot: ReviewPageSnapshot) => {
     if (snapshot.phase === 'done') setFocusReq('done');
@@ -205,6 +213,7 @@ export function ReviewPageClient({
         if (reason === 'history') {
           setPageStep(null);
           setHiddenLast(null);
+          setAnnouncement(null);
           setMoreFailed(false);
           setRoundToken((token) => token + 1);
         }
@@ -225,6 +234,7 @@ export function ReviewPageClient({
         clearRoundTexts();
         setPageStep(null);
         setHiddenLast(null);
+        setAnnouncement(null);
         setPendingMarkCard(null);
       });
       return;
@@ -423,9 +433,11 @@ export function ReviewPageClient({
       setDue(result.snapshot.due);
       const context = undoContext.current;
       if (result.outcome === 'undone') {
+        const sameRound = result.snapshot.phase === 'active' &&
+          result.snapshot.step.sessionId === roundSessionRef.current;
         setHiddenLast(null);
         applySnapshot(result.snapshot, false);
-        if (context) writeInputs((map) => map.set(context.cardId, context.text));
+        if (context && sameRound) writeInputs((map) => map.set(context.cardId, context.text));
         lastTypedRef.current = null;
         if (context?.kind === 'rated') {
           if (result.snapshot.phase === 'active') {
@@ -436,6 +448,7 @@ export function ReviewPageClient({
           say(stepText({ state: 'undone', rating: context.rating ?? 1 }, false));
         } else {
           setPageStep(null);
+          setAnnouncement(null);
         }
         focusOn(result.snapshot);
         needsQueuedRead = result.snapshot.phase === 'active';
@@ -489,6 +502,7 @@ export function ReviewPageClient({
       setIntervals(undefined);
       setPageStep(null);
       setHiddenLast(null);
+      setAnnouncement(null);
       setDue(next.due);
       markChanged(changedAt);
       focusOn(next);

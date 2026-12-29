@@ -79,9 +79,15 @@ export function LessonCard({ card, view, initialOpen, initialManage, search, onD
         <div className={styles.actions}>
           {!card.own && <button type="button" className={styles.source} aria-expanded={sourceOpen} data-testid="ls-srcbtn"
             data-open={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>{sourceButtonText(card, sourceOpen, view.kind === 'pdf' && pdfLocation(card).kind !== 'known')}</button>}
-          {card.status === 'adopted' && <CardManage card={card} sourceId={view.sourceId} paused={paused}
-            initial={initialManage} onPaused={(next) => { setLocalPaused({ card, value: next }); router.refresh(); }}
-            onMarked={(next) => { setLocalMarked({ card, value: next }); router.refresh(); }}
+          {card.status === 'adopted' && <CardManage card={marked ? card : { ...card, marked: undefined }}
+            sourceId={view.sourceId} paused={paused}
+            initial={initialManage}
+            onPaused={(next) => {
+              setLocalPaused({ card, value: next });
+              if (next) setLocalMarked({ card, value: false });
+              router.refresh();
+            }}
+            onMarked={(next) => { setLocalMarked({ card, value: next }); }}
             onDeleted={(cardId) => { onDeleted?.(cardId); router.refresh(); }} />}
         </div>
         {sourceOpen && !card.own && <SourceQuote card={card} view={view} onPreview={onPreview} />}

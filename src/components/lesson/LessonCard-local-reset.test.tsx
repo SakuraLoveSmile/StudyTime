@@ -5,10 +5,11 @@ import { fixtureView } from '@/lib/view/fixture';
 
 const pauseCard = vi.fn(async () => ({ ok: true as const }));
 const handleCard = vi.fn(async () => ({ ok: true as const, outcome: 'done' as const, due: 24 }));
+const saveCardEdit = vi.fn(async () => ({ ok: true as const, outcome: 'done' as const, due: 24 }));
 vi.mock('@/app/actions/manage', () => ({ pauseCard: (...a: unknown[]) => pauseCard(...(a as [])), deleteCard: vi.fn() }));
 vi.mock('@/app/actions/cards', () => ({
   handleCard: (...a: unknown[]) => handleCard(...(a as [])),
-  saveCardEdit: vi.fn(),
+  saveCardEdit: (...a: unknown[]) => saveCardEdit(...(a as [])),
   createOwnCard: vi.fn(),
 }));
 vi.mock('@/app/actions/drafts', () => ({ validateDraftQuote: vi.fn(async () => true) }));
@@ -50,5 +51,44 @@ describe('LessonCard local optimistic state reset', () => {
     expect(screen.queryByTestId('fx-card-marked')).toBeNull();
     markedView.rerender(<LessonCard card={{ ...markedCard, marked: true }} view={markedLesson} initialManage={undefined} />);
     expect(screen.getByTestId('fx-card-marked')).toBeInTheDocument();
+  });
+  it('D-02 pausing and resuming a waiting card, and editing it, clear the local marked chip immediately', async () => {
+    const frame = fixtureView('fx-lesson-marked');
+    const lesson = frame.lesson!;
+    const waiting = lesson.sections.flatMap((s) => s.cards).find((c) => c.marked)!;
+    const view = render(<LessonCard card={waiting} view={lesson}
+      initialOpen={{ cardId: waiting.id, tab: 'one', source: false }} initialManage="menu" />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('fx-card-marked')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mg-card-pause'));
+    await waitFor(() => expect(pauseCard).toHaveBeenCalledWith(waiting.id, true));
+    expect(screen.getByTestId('mg-card-paused')).toBeInTheDocument();
+    expect(screen.queryByTestId('fx-card-marked')).toBeNull();
+    fireEvent.click(screen.getByTestId('mg-card-manage'));
+    await waitFor(() => expect(screen.getByTestId('mg-card-resume')).toBeInTheDocument());
+    expect(screen.queryByTestId('fx-menu-back')).toBeNull();
+    fireEvent.click(screen.getByTestId('mg-card-resume'));
+    await waitFor(() => expect(pauseCard).toHaveBeenCalledWith(waiting.id, false));
+    expect(screen.queryByTestId('mg-card-paused')).toBeNull();
+    expect(screen.queryByTestId('fx-card-marked')).toBeNull();
+    fireEvent.click(screen.getByTestId('mg-card-manage'));
+    await waitFor(() => expect(screen.getByTestId('fx-menu-edit')).toBeInTheDocument());
+    expect(screen.queryByTestId('fx-menu-back')).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('mg-card-menu'), { key: 'Escape' });
+    view.unmount();
+
+    const editView = render(<LessonCard card={waiting} view={lesson}
+      initialOpen={{ cardId: waiting.id, tab: 'one', source: false }} initialManage="menu" />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    fireEvent.click(screen.getByTestId('fx-menu-edit'));
+    await waitFor(() => expect(screen.getByTestId('ed-dialog')).toBeVisible());
+    fireEvent.change(screen.getByTestId('ed-one'), { target: { value: 'edited answer' } });
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(screen.queryByTestId('ed-dialog')).toBeNull());
+    expect(screen.queryByTestId('fx-card-marked')).toBeNull();
+    fireEvent.click(screen.getByTestId('mg-card-manage'));
+    await waitFor(() => expect(screen.getByTestId('fx-menu-edit')).toBeInTheDocument());
+    expect(screen.queryByTestId('fx-menu-back')).toBeNull();
+    editView.unmount();
   });
 });

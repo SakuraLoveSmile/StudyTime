@@ -108,6 +108,43 @@ describe('P2-09 first review regression tests', () => {
     }
   });
 
+  it('D-03 undoing a mark and more clear the hidden status when FX-STEP disappears', async () => {
+    const markAction = vi.fn(async () => active({
+      step: { sessionId: 's', revision: 1, cardId: card2.id }, card: card2, index: 2,
+      last: { kind: 'marked', id: 'm1', day: '2026-12-19', cardId: card.id },
+    }));
+    const undoAction = vi.fn(async () => ({ outcome: 'undone' as const, snapshot: active({ last: null }) }));
+    render(<ReviewPageClient initial={active()} markAction={markAction} undoAction={undoAction} readAction={vi.fn(async () => active())} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked'));
+    expect(hiddenStatus().textContent).toBe(stepText({ state: 'marked' }, false));
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    await waitFor(() => expect(screen.queryByTestId('fx-step')).toBeNull());
+    expect(hiddenStatus().textContent).toBe('');
+    expect(hiddenStatus().children).toHaveLength(0);
+    cleanup();
+
+    const start = active({ index: 1, total: 1 });
+    const done: ReviewSessionSnapshot = {
+      phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [],
+      last: { kind: 'rated', id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 },
+    };
+    const readAction = vi.fn<() => Promise<ReviewSessionSnapshot>>()
+      .mockResolvedValueOnce(start)
+      .mockResolvedValueOnce(active({ step: { sessionId: 'new-session', revision: 0, cardId: card2.id }, card: card2, index: 1, total: 2, last: null }));
+    render(<ReviewPageClient initial={start} rateAction={vi.fn(async () => done)} readAction={readAction} />);
+    await waitFor(() => expect(readAction).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('rv-reveal'));
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    await waitFor(() => expect(screen.getByTestId('rv-done')).toBeVisible());
+    expect(hiddenStatus().textContent).toBe(stepText({ state: 'rated', rating: 4 }, true));
+    fireEvent.click(screen.getByTestId('fx-more'));
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toHaveTextContent('Question two'));
+    expect(hiddenStatus().textContent).toBe('');
+    expect(hiddenStatus().children).toHaveLength(0);
+  });
+
   it('BLIND2-01 hidden status holds only the last change after a failed mark retry succeeds', async () => {
     const markAction = vi.fn()
       .mockRejectedValueOnce(new Error('boom'))
