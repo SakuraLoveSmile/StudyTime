@@ -131,6 +131,128 @@ describe('P2-09 component behavior', () => {
     expect(hidden.children.length).toBeGreaterThan(0);
   });
 
+  it('B-FX-21 mutual exclusion covers rating, mark, undo, more and list rows with both dialogs', async () => {
+    const last = { kind: 'rated' as const, id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 as const };
+    const next = activeSnapshot({ step: { sessionId: 's', revision: 1, cardId: 'next' }, card: { ...card, id: 'next', q: 'Next' }, index: 2, last });
+    const card2 = { ...card, id: 'card-2', q: 'Second' };
+
+    // rating in flight blocks mark, undo and a second rating
+    const rateGate = Promise.withResolvers<ReviewSessionSnapshot>();
+    const rateAction = vi.fn(() => rateGate.promise);
+    const markAction = vi.fn();
+    const undoAction = vi.fn(async () => ({ outcome: 'undone' as const, snapshot: activeSnapshot({ last: null }) }));
+    render(<ReviewPageClient initial={activeSnapshot({ last })} rateAction={rateAction} markAction={markAction} undoAction={undoAction} readAction={vi.fn(async () => activeSnapshot({ last }))} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.click(screen.getByTestId('rv-reveal'));
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="3"]')!);
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    expect(rateAction).toHaveBeenCalledTimes(1);
+    expect(markAction).not.toHaveBeenCalled();
+    expect(undoAction).not.toHaveBeenCalled();
+    await act(async () => rateGate.resolve(next));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'rated'));
+    cleanup();
+
+    // mark in flight blocks undo and a second mark
+    const markGate = Promise.withResolvers<ReviewSessionSnapshot>();
+    const markInFlight = vi.fn(() => markGate.promise);
+    const undoDuringMark = vi.fn(async () => ({ outcome: 'undone' as const, snapshot: activeSnapshot({ last: null }) }));
+    render(<ReviewPageClient initial={activeSnapshot({ last })} markAction={markInFlight} undoAction={undoDuringMark} readAction={vi.fn(async () => activeSnapshot({ last }))} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    expect(markInFlight).toHaveBeenCalledTimes(1);
+    expect(undoDuringMark).not.toHaveBeenCalled();
+    await act(async () => markGate.resolve(activeSnapshot({ step: { sessionId: 's', revision: 1, cardId: 'next' }, card: { ...card, id: 'next', q: 'Next' }, index: 2, last: { kind: 'marked', id: 'm1', day: '2026-12-19', cardId: card.id } })));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked'));
+    cleanup();
+
+    // undo in flight blocks a mark and a second undo
+    const undoGate = Promise.withResolvers<{ outcome: 'undone'; snapshot: ReviewSessionSnapshot }>();
+    const undoInFlight = vi.fn(() => undoGate.promise);
+    const markDuringUndo = vi.fn();
+    render(<ReviewPageClient initial={activeSnapshot({ last })} markAction={markDuringUndo} undoAction={undoInFlight} readAction={vi.fn(async () => activeSnapshot({ last }))} />);
+    await waitFor(() => expect(screen.getByTestId('fx-undo')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    expect(undoInFlight).toHaveBeenCalledTimes(1);
+    expect(markDuringUndo).not.toHaveBeenCalled();
+    await act(async () => undoGate.resolve({ outcome: 'undone', snapshot: activeSnapshot({ last: null }) }));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'undone'));
+    cleanup();
+
+    // The next-review action in flight blocks a second request
+    const doneSnapshot: ReviewSessionSnapshot = { phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [], last: null };
+    const moreGate = Promise.withResolvers<ReviewSessionSnapshot>();
+    const readAction = vi.fn<() => Promise<ReviewSessionSnapshot>>()
+      .mockResolvedValueOnce(doneSnapshot).mockImplementationOnce(() => moreGate.promise);
+    render(<ReviewPageClient initial={doneSnapshot} readAction={readAction} />);
+    await waitFor(() => expect(readAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('fx-more')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-more'));
+    await waitFor(() => expect(readAction).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByTestId('fx-more'));
+    expect(readAction).toHaveBeenCalledTimes(2);
+    await act(async () => moreGate.resolve(activeSnapshot({ last: null })));
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    cleanup();
+
+    // every row button and opening both dialogs is blocked while a row request runs
+    const rowGate = Promise.withResolvers<{ ok: true; outcome: 'done'; due: number }>();
+    handleCard.mockReset();
+    handleCard.mockImplementationOnce(() => rowGate.promise);
+    render(<MarkedList place="page" cards={[card, card2]} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-back"]')!);
+    await waitFor(() => expect(handleCard).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-pause"]')!);
+    fireEvent.click(screen.getAllByTestId('fx-row')[1]!.querySelector('[data-testid="fx-row-back"]')!);
+    fireEvent.click(screen.getAllByTestId('fx-row')[1]!.querySelector('[data-testid="fx-row-pause"]')!);
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-edit"]')!);
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-delete"]')!);
+    expect(handleCard).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('ed-dialog')).toBeNull();
+    expect(screen.queryByTestId('mg-card-confirm')).toBeNull();
+    await act(async () => rowGate.resolve({ ok: true, outcome: 'done', due: 1 }));
+    await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(1));
+    cleanup();
+
+    // delete dialog: second confirm while the request runs sends nothing
+    const deleteGate = Promise.withResolvers<{ ok: true; outcome: 'done'; due: number }>();
+    handleCard.mockReset();
+    handleCard.mockImplementationOnce(() => deleteGate.promise);
+    render(<MarkedList place="page" cards={[card]} initial={{ dialog: { cardId: card.id, kind: 'delete' } }} />);
+    await waitFor(() => expect(screen.getByTestId('mg-card-confirm')).toBeVisible());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('mg-card-confirm-ok'));
+    await waitFor(() => expect(handleCard).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('mg-card-confirm-ok'));
+    expect(handleCard).toHaveBeenCalledTimes(1);
+    expect(handleCard).toHaveBeenCalledWith(card.id, 'deleted');
+    await act(async () => deleteGate.resolve({ ok: true, outcome: 'done', due: 0 }));
+    await waitFor(() => expect(screen.queryByTestId('mg-card-confirm')).toBeNull());
+    cleanup();
+
+    // edit dialog: second save while the request runs sends nothing
+    const editGate = Promise.withResolvers<{ ok: true; outcome: 'done'; due: number }>();
+    saveCardEdit.mockReset();
+    saveCardEdit.mockImplementationOnce(() => editGate.promise);
+    render(<MarkedList place="page" cards={[card]} initial={{ dialog: { cardId: card.id, kind: 'edit' } }} />);
+    await waitFor(() => expect(screen.getByTestId('ed-dialog')).toBeVisible());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getByTestId('ed-save'));
+    await waitFor(() => expect(saveCardEdit).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('ed-save'));
+    expect(saveCardEdit).toHaveBeenCalledTimes(1);
+    await act(async () => editGate.resolve({ ok: true, outcome: 'done', due: 1 }));
+    await waitFor(() => expect(screen.queryByTestId('ed-dialog')).toBeNull());
+    cleanup();
+  });
+
   it('B-FX-30 keeps a row error after failure and clears it on retry', async () => {
     handleCard.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true, outcome: 'done', due: 2 });
     render(<MarkedList place="page" cards={[card]} />);

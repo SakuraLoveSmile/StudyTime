@@ -9,7 +9,7 @@ import { getCard, saveOwnCard, setCardMarked, setCardPaused, softDeleteCard, upd
 import { seedDemo } from '../../../scripts/seed';
 import Database from 'better-sqlite3';
 import { writeFileSync } from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { CARD_FIELDS } from '@/lib/export/format';
 
 let dir: string;
 let db: Db;
@@ -83,20 +83,69 @@ describe('P2-09 repo and migration', () => {
     }
   });
 
-  it('B-FX-61 B-FX-62 migration keeps rows, adds columns, and exports JSON/CSV fields unchanged', async () => {
+  it('B-FX-61 B-FX-62 migration keeps rows, adds columns, and exports waiting and own card fields unchanged', async () => {
     const cols = (db.$client.prepare('pragma table_xinfo(cards)').all() as { name: string }[]).map((c) => c.name);
     const sess = (db.$client.prepare('pragma table_xinfo(review_sessions)').all() as { name: string }[]).map((c) => c.name);
     expect(cols).toContain('marked_at');
     expect(sess).toContain('last_step');
-    const card = db.select().from(cards).all().find((c) => c.status === 'adopted')!;
-    db.update(cards).set({ markedAt: now.toISOString(), kind: 'own' }).where(eq(cards.id, card.id)).run();
+    const waiting = db.select().from(cards).all().find((c) => c.status === 'adopted' && c.pausedAt === null && c.deletedAt === null && c.kind !== 'own')!;
+    const markedAt = now.toISOString();
+    setCardMarked(waiting.id, markedAt, db);
+    const source = db.$client.prepare('select id from sources order by created_at limit 1').get() as { id: string };
+    const section = db.$client.prepare('select id, idx, title from lesson_sections where source_id = ? order by idx limit 1').get(source.id) as { id: string; idx: number; title: string };
+    const ownId = '55555555-5555-4555-8555-555555555555';
+    saveOwnCard({
+      id: ownId, sourceId: source.id, lessonSectionId: section.id, where: { n: section.idx, title: section.title },
+      q: 'Own export question', one: 'Own export answer', pts: [], deep: '', now,
+    }, db);
+    const lastStep = JSON.stringify({ kind: 'marked', id: 'step-1', cardId: waiting.id, markedAt });
+    db.$client.prepare('insert into review_sessions (browser_digest, session_id, day, queue, cursor, revision, first_ratings, last_step) values (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('a'.repeat(64), 'sess-1', '2026-12-19', '[]', 0, 0, '[]', lastStep);
+    const previous = process.env.SHIXI_DB;
     process.env.SHIXI_DB = join(dir, 'test.db');
-    const { generateExport } = await import('@/lib/export/service');
-    const backup = await generateExport('backup', AbortSignal.timeout(10000));
-    expect(backup.bytes.byteLength).toBeGreaterThan(1000);
-    const csv = await generateExport('csv', AbortSignal.timeout(10000));
-    expect(csv.bytes.byteLength).toBeGreaterThan(10);
-    expect(getCard(card.id, db)?.kind).toBe('own');
+    try {
+      const { generateExport } = await import('@/lib/export/service');
+      const backup = await generateExport('backup', AbortSignal.timeout(10000));
+      const csv = await generateExport('csv', AbortSignal.timeout(10000));
+      const entries = unzipStored(backup.bytes);
+      const snapshot = entries.find((entry) => entry.name.endsWith('.sqlite'))!.data;
+      const jsonEntry = entries.find((entry) => entry.name.endsWith('.json'))!.data;
+      const snapshotPath = join(dir, 'snapshot.sqlite');
+      writeFileSync(snapshotPath, snapshot);
+      const copied = new Database(snapshotPath, { readonly: true });
+      const snapCards = (copied.prepare('pragma table_xinfo(cards)').all() as { name: string }[]).map((c) => c.name);
+      const snapSessions = (copied.prepare('pragma table_xinfo(review_sessions)').all() as { name: string }[]).map((c) => c.name);
+      expect(snapCards).toContain('marked_at');
+      expect(snapSessions).toContain('last_step');
+      expect(copied.prepare('select marked_at from cards where id = ?').get(waiting.id)).toEqual({ marked_at: markedAt });
+      expect(copied.prepare('select last_step from review_sessions where browser_digest = ?').get('a'.repeat(64))).toEqual({ last_step: lastStep });
+      const ownRow = copied.prepare('select kind, q, one, quote, marked_at from cards where id = ?').get(ownId) as { kind: string; q: string; one: string; quote: string; marked_at: string | null };
+      expect(ownRow).toEqual({ kind: 'own', q: 'Own export question', one: 'Own export answer', quote: '', marked_at: null });
+      copied.close();
+
+      const parsed = JSON.parse(jsonEntry.toString('utf8')) as { cards: Record<string, unknown>[] };
+      const jsonWaiting = parsed.cards.find((card) => card.id === waiting.id)!;
+      expect(Object.keys(jsonWaiting)).toEqual([...CARD_FIELDS]);
+      expect(jsonWaiting).toMatchObject({ id: waiting.id, q: waiting.q, one: waiting.one, status: 'adopted', paused_at: null, deleted_at: null });
+      expect(jsonWaiting).not.toHaveProperty('marked_at');
+      const jsonOwn = parsed.cards.find((card) => card.id === ownId)!;
+      expect(Object.keys(jsonOwn)).toEqual([...CARD_FIELDS]);
+      expect(jsonOwn).toMatchObject({ id: ownId, kind: 'own', q: 'Own export question', one: 'Own export answer', quote: '', paused_at: null, deleted_at: null });
+      expect(jsonOwn).not.toHaveProperty('marked_at');
+      expect(parsed).not.toHaveProperty('review_sessions');
+
+      const csvText = Buffer.from(csv.bytes).toString('utf8');
+      expect(csvText.startsWith('#separator:Comma\r\n#html:false\r\n#columns:Front,Back\r\n')).toBe(true);
+      expect(csvText).toContain('Own export question');
+      expect(csvText).toContain('Own export answer');
+      expect(csvText).toContain(waiting.q);
+      expect(csvText).toContain(waiting.one);
+      expect(csvText).not.toContain('marked_at');
+      expect(csvText).not.toContain('last_step');
+      expect(getCard(waiting.id, db)?.markedAt).toBe(markedAt);
+    } finally {
+      if (previous === undefined) delete process.env.SHIXI_DB; else process.env.SHIXI_DB = previous;
+    }
   });
 });
 

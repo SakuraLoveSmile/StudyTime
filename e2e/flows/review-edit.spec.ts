@@ -413,6 +413,23 @@ test('B-FX-44 B-FX-46 B-FX-47 B-FX-54 writes an own card and deletes its source 
   await expect(own.getByTestId('fx-own')).toHaveText('自己写的');
   const count = withE2EDb((db) => (db.$client.prepare("select count(*) as n from cards where kind = 'own'").get() as { n: number }).n);
   expect(count).toBe(1);
+  // B-FX-47: after saving, reopening, reloading and leaving the lesson show empty fields
+  await page.getByTestId('fx-write').first().click();
+  await expect(page.getByTestId('ed-q')).toHaveValue('');
+  await expect(page.getByTestId('ed-one')).toHaveValue('');
+  await page.getByTestId('ed-cancel').click();
+  await page.reload();
+  await expect(own).toBeVisible();
+  await page.getByTestId('fx-write').first().click();
+  await expect(page.getByTestId('ed-q')).toHaveValue('');
+  await expect(page.getByTestId('ed-one')).toHaveValue('');
+  await page.getByTestId('ed-cancel').click();
+  await page.goto('/library');
+  await page.goto('/lesson/' + encodeURIComponent(source.id));
+  await page.getByTestId('fx-write').first().click();
+  await expect(page.getByTestId('ed-q')).toHaveValue('');
+  await expect(page.getByTestId('ed-one')).toHaveValue('');
+  await page.getByTestId('ed-cancel').click();
 
   // source delete dialog names the own card and deletes everything
   await page.goto('/library');
@@ -438,15 +455,24 @@ test('B-FX-50 keeps Tab inside the dialog and waits for a save before closing', 
   await page.getByTestId('ed-one').fill('键盘答案');
   const gate = Promise.withResolvers<void>();
   let held = false;
+  let savePosts = 0;
   await page.route('**/lesson/**', async (route) => {
-    if (route.request().method() === 'POST' && route.request().headers()['next-action'] && !held) {
-      held = true;
-      await gate.promise;
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      savePosts += 1;
+      if (!held) {
+        held = true;
+        await gate.promise;
+      }
     }
     await route.continue();
   });
   await page.getByTestId('ed-save').click();
   await expect.poll(() => held).toBe(true);
+  expect(savePosts).toBe(1);
+  await page.getByTestId('ed-save').click();
+  await page.keyboard.press(`${MOD}+Enter`);
+  await page.waitForTimeout(100);
+  expect(savePosts).toBe(1);
   await page.keyboard.press('Escape');
   await page.getByTestId('ed-cancel').click();
   await expect(page.getByTestId('ed-dialog')).toBeVisible();
@@ -759,23 +785,92 @@ test('B-FX-38 keeps the completion statistics while rows are handled below', asy
   expect(await page.getByTestId('rv-done-num').allInnerTexts()).toEqual(nums);
 });
 
-test('B-FX-39 edits a card from the lesson 管理 menu and keeps schedule, section and pause', async ({ page }) => {
-  const card = firstQueueCard();
-  const before = withE2EDb((db) => db.$client.prepare('select due, stability, scheduled_days, learning_steps, reps, lapses, state, last_review, lesson_section_id, where_kind, where_n, where_title from cards where id = ?').get(card.id));
-  await page.goto('/lesson/' + encodeURIComponent(card.sourceId));
-  await page.getByTestId('ls-card-head').filter({ hasText: card.q }).click();
-  await expect(page.getByTestId('mg-card-manage')).toBeVisible();
-  await settle(page);
-  await page.getByTestId('mg-card-manage').click();
+test('B-FX-39 edits normal, paused, waiting and own cards from 管理 and keeps schedule, section, place and pause', async ({ page }) => {
+  const setup = withE2EDb((db) => {
+    const queue = getReviewQueue(new Date(), db).queue;
+    const normal = queue[0]!;
+    const others = db.$client.prepare("select id from cards where source_id = ? and id <> ? and kind <> 'own' and status = 'adopted' and deleted_at is null and paused_at is null and marked_at is null order by idx, id limit 2").all(normal.sourceId, normal.id) as { id: string }[];
+    const pausedId = others[0]!.id;
+    const waitingId = others[1]!.id;
+    setCardPaused(pausedId, true, db);
+    setCardMarked(waitingId, new Date().toISOString(), db);
+    const section = db.$client.prepare('select id, idx, title from lesson_sections where source_id = ? order by idx limit 1').get(normal.sourceId) as { id: string; idx: number; title: string };
+    const ownId = crypto.randomUUID();
+    saveOwnCard({
+      id: ownId, sourceId: normal.sourceId, lessonSectionId: section.id, where: { n: section.idx, title: section.title },
+      q: 'Own menu question', one: 'Own menu answer', pts: [], deep: '', now: new Date(),
+    }, db);
+    return { sourceId: normal.sourceId, normalId: normal.id, pausedId, waitingId, ownId };
+  });
+  const fieldsSql = 'select due, stability, difficulty_fsrs, scheduled_days, learning_steps, reps, lapses, state, last_review, lesson_section_id, where_kind, where_n, where_title, paused_at, marked_at, kind from cards where id = ?';
+  const before = (id: string) => withE2EDb((db) => db.$client.prepare(fieldsSql).get(id) as Record<string, unknown>);
+  const oneOf = (id: string) => withE2EDb((db) => (db.$client.prepare('select one from cards where id = ?').get(id) as { one: string }).one);
+  const openCard = async (id: string) => {
+    await page.goto('/lesson/' + encodeURIComponent(setup.sourceId));
+    const el = page.locator(`[data-testid="ls-card"][data-card="${id}"]`);
+    await el.locator('[data-testid="ls-card-head"]').click();
+    await expect(el).toHaveAttribute('data-open', 'true');
+    await settle(page);
+    return el;
+  };
+  const editFromMenu = async (el: ReturnType<typeof page.locator>, change: () => Promise<void>) => {
+    await el.getByTestId('mg-card-manage').click();
+    await expect(page.getByTestId('fx-menu-edit')).toBeVisible();
+    await page.getByTestId('fx-menu-edit').click();
+    await expect(page.getByTestId('ed-dialog')).toHaveAttribute('data-mode', 'edit');
+    await change();
+    await page.getByTestId('ed-save').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="ed-dialog"]'));
+  };
+
+  // normal: emptying the selected 要点 tab falls back to 一句话, schedule/section/place/pause stay
+  const normalBefore = before(setup.normalId);
+  let el = await openCard(setup.normalId);
+  await el.locator('[data-testid="an-tab"][data-tab="pts"]').click();
+  await expect(el.locator('[data-testid="an-tab"][aria-selected="true"]')).toHaveAttribute('data-tab', 'pts');
+  await editFromMenu(el, async () => {
+    await page.getByTestId('ed-one').fill('Normal edited answer');
+    await page.getByTestId('ed-pts').fill('');
+  });
+  await expect(el.locator('[data-testid="ls-card-body"]')).toContainText('Normal edited answer');
+  await expect(el.locator('[data-testid="an-tab"][aria-selected="true"]')).toHaveAttribute('data-tab', 'one');
+  await expect(el.getByTestId('an-pane')).toHaveAttribute('data-pane', 'one');
+  expect(before(setup.normalId)).toEqual(normalBefore);
+  expect(oneOf(setup.normalId)).toBe('Normal edited answer');
+
+  // paused: pause and all placement/schedule fields stay
+  const pausedBefore = before(setup.pausedId);
+  expect(pausedBefore.paused_at).toEqual(expect.any(String));
+  el = await openCard(setup.pausedId);
+  await editFromMenu(el, async () => { await page.getByTestId('ed-one').fill('Paused edited answer'); });
+  await expect(el.locator('[data-testid="ls-card-body"]')).toContainText('Paused edited answer');
+  expect(before(setup.pausedId)).toEqual(pausedBefore);
+  expect(oneOf(setup.pausedId)).toBe('Paused edited answer');
+
+  // waiting: edit ends waiting; schedule/section/place/pause stay
+  const waitingBefore = before(setup.waitingId);
+  expect(waitingBefore.marked_at).toEqual(expect.any(String));
+  el = await openCard(setup.waitingId);
+  await editFromMenu(el, async () => { await page.getByTestId('ed-one').fill('Waiting edited answer'); });
+  await expect(el.locator('[data-testid="ls-card-body"]')).toContainText('Waiting edited answer');
+  expect(before(setup.waitingId)).toEqual({ ...waitingBefore, marked_at: null });
+  expect(el.getByTestId('fx-card-marked')).toHaveCount(0);
+  expect(oneOf(setup.waitingId)).toBe('Waiting edited answer');
+
+  // own: no quote field, own kind stays, schedule/section/place/pause stay
+  const ownBefore = before(setup.ownId);
+  expect(ownBefore.kind).toBe('own');
+  el = await openCard(setup.ownId);
+  await el.getByTestId('mg-card-manage').click();
   await page.getByTestId('fx-menu-edit').click();
   await expect(page.getByTestId('ed-dialog')).toHaveAttribute('data-mode', 'edit');
-  await settle(page);
-  await page.getByTestId('ed-one').fill('改过的一句话答案');
+  await expect(page.getByTestId('ed-quote')).toHaveCount(0);
+  await page.getByTestId('ed-one').fill('Own edited answer');
   await page.getByTestId('ed-save').click();
   await page.waitForFunction(() => !document.querySelector('[data-testid="ed-dialog"]'));
-  await expect(page.getByTestId('ls-card-body').filter({ hasText: '改过的一句话答案' })).toBeVisible();
-  expect(withE2EDb((db) => db.$client.prepare('select due, stability, scheduled_days, learning_steps, reps, lapses, state, last_review, lesson_section_id, where_kind, where_n, where_title from cards where id = ?').get(card.id))).toEqual(before);
-  expect(withE2EDb((db) => db.$client.prepare('select one from cards where id = ?').get(card.id))).toEqual({ one: '改过的一句话答案' });
+  await expect(el.locator('[data-testid="ls-card-body"]')).toContainText('Own edited answer');
+  expect(before(setup.ownId)).toEqual(ownBefore);
+  expect(oneOf(setup.ownId)).toBe('Own edited answer');
 });
 
 test('B-FX-40 backs, pauses, deletes waiting cards on the lesson page and shows back failure', async ({ page }) => {
@@ -1272,4 +1367,107 @@ test('R2-01 handling a waiting card adopts the server refresh with a newly marke
   await expect.poll(() => page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.b.id, ids.c.id]);
   await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
   await expect(page.getByTestId('fx-row').filter({ hasText: ids.c.q })).toBeVisible();
+});
+
+
+test('B-FX-19 Cmd+Z is left to the browser in guarded cases and only undoes typing in rv-input', async ({ page }) => {
+  await openReview(page);
+  const firstQ = await page.getByTestId('rv-q').innerText();
+  const dispatchZ = (opts: { shiftKey?: boolean; altKey?: boolean; repeat?: boolean; isComposing?: boolean; keyCode?: number } = {}) =>
+    page.evaluate(({ mod, o }) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'z', code: 'KeyZ', metaKey: mod === 'Meta', ctrlKey: mod === 'Control',
+        shiftKey: !!o.shiftKey, altKey: !!o.altKey, repeat: !!o.repeat, isComposing: !!o.isComposing,
+        bubbles: true, cancelable: true,
+      });
+      if (o.keyCode !== undefined) Object.defineProperty(event, 'keyCode', { get: () => o.keyCode });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, { mod: MOD, o: opts });
+  // no fx-undo: left to the browser and nothing changes
+  expect(await page.getByTestId('fx-undo').count()).toBe(0);
+  expect(await dispatchZ()).toBe(false);
+  await expect(page.getByTestId('rv-q')).toHaveText(firstQ);
+  await page.getByTestId('fx-mark').click();
+  await expect(page.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked');
+  const nextQ = await page.getByTestId('rv-q').innerText();
+  await settle(page);
+  for (const opts of [{ shiftKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+    expect(await dispatchZ(opts)).toBe(false);
+    await expect(page.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked');
+    await expect(page.getByTestId('rv-q')).toHaveText(nextQ);
+  }
+  await page.evaluate(() => {
+    const d = document.createElement('div'); d.id = 'z-dialog'; d.setAttribute('role', 'dialog'); document.body.appendChild(d);
+  });
+  expect(await dispatchZ()).toBe(false);
+  await page.evaluate(() => document.getElementById('z-dialog')?.remove());
+  await page.evaluate(() => {
+    const m = document.createElement('div'); m.id = 'z-menu'; m.setAttribute('role', 'menu'); document.body.appendChild(m);
+  });
+  expect(await dispatchZ()).toBe(false);
+  await page.evaluate(() => document.getElementById('z-menu')?.remove());
+  await expect(page.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked');
+  await expect(page.getByTestId('rv-q')).toHaveText(nextQ);
+
+  // in rv-input only the typing is undone by the browser
+  await page.getByTestId('rv-input').fill('abc');
+  await expect(page.getByTestId('rv-input')).toHaveValue('abc');
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(page.getByTestId('rv-input')).toHaveValue('');
+  await expect(page.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked');
+  await expect(page.getByTestId('rv-q')).toHaveText(nextQ);
+
+  // outside the input the same key undoes the last step
+  await page.getByTestId('rv-q').focus();
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(page.getByTestId('fx-step')).toHaveCount(0);
+  await expect(page.getByTestId('rv-q')).toHaveText(firstQ);
+});
+
+test('B-FX-50 draft dialog ignores input-method Esc, closes at once during save and still reaches the row', async ({ page }) => {
+  const TEXT = 'TCP 建立连接需要三次握手：客户端发送 SYN，服务端回复 SYN-ACK，客户端再发送 ACK。\n\n'
+    + 'HTTP 缓存分为强缓存和协商缓存。强缓存直接使用本地副本，协商缓存会用 ETag 向服务器确认。\n\n'
+    + 'CDN 边缘节点未命中时会回源，回源会增加延迟和源站压力。合理的缓存策略可以显著降低回源率。\n\n'
+    + '这份资料用于导入流程测试，内容足够长，能够通过粘贴正文的最短长度限制。'
+    + '补充说明：连接建立后还要处理重传、滑动窗口与拥塞控制；缓存策略也需要结合业务选择。'
+    + '继续补充更多正文内容，确保非空白字符数超过两百。';
+  await page.goto('/import');
+  await page.getByTestId('im-mode-text').click();
+  await page.getByTestId('im-text').fill(TEXT);
+  await page.getByTestId('im-run').click();
+  await expect(page).toHaveURL(/\/import\?source=/);
+  await expect(page.getByTestId('im-dr-row').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('im-dr-edit').first().click();
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await expect(page.getByTestId('ed-dialog')).not.toHaveAttribute('data-mode', 'edit');
+  await page.getByTestId('ed-q').fill('草稿保存题');
+  await page.getByTestId('ed-q').dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true, bubbles: true });
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await page.getByTestId('ed-q').dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+
+  const gate = Promise.withResolvers<void>();
+  let held = false;
+  let posts = 0;
+  await page.route('**/import**', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      posts += 1;
+      if (!held) {
+        held = true;
+        await gate.promise;
+      }
+    }
+    await route.continue();
+  });
+  await page.getByTestId('ed-save').click();
+  await expect.poll(() => held).toBe(true);
+  expect(posts).toBe(1);
+  await page.getByTestId('ed-save').click();
+  await page.waitForTimeout(100);
+  expect(posts).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+  gate.resolve();
+  await expect(page.getByTestId('im-dr-q').filter({ hasText: '草稿保存题' })).toHaveCount(1);
 });
