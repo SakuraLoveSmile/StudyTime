@@ -1249,3 +1249,27 @@ test('D-3 a new own-card refresh keeps focus in an open card menu', async ({ pag
   await expect(page.getByTestId('fx-menu-edit')).toBeVisible();
   await expect(page.getByTestId('fx-menu-edit')).toBeFocused();
 });
+
+
+test('R2-01 handling a waiting card adopts the server refresh with a newly marked card', async ({ page }) => {
+  const ids = withE2EDb((db) => {
+    const queue = getReviewQueue(new Date(), db).queue;
+    const [a, b, c] = queue;
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run('2026-12-28T10:00:00.000Z', a!.id);
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run('2026-12-28T10:01:00.000Z', b!.id);
+    return { a: a!, b: b!, c: c! };
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
+  await expect(page.getByTestId('fx-row')).toHaveCount(2);
+  expect(await page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.a.id, ids.b.id]);
+  await settle(page);
+  withE2EDb((db) => {
+    db.$client.prepare('update cards set marked_at = ? where id = ?').run('2026-12-28T10:02:00.000Z', ids.c.id);
+  });
+  await page.getByTestId('fx-row-back').first().click();
+  await expect(page.getByTestId('fx-said')).toHaveText('已放回复习');
+  await expect.poll(() => page.getByTestId('fx-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))).toEqual([ids.b.id, ids.c.id]);
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '2');
+  await expect(page.getByTestId('fx-row').filter({ hasText: ids.c.q })).toBeVisible();
+});

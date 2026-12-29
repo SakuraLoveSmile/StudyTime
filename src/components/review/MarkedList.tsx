@@ -65,6 +65,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
   const ownClock = useRef(-Infinity);
   const goneOnClose = useRef(false);
   const [rows, setRows] = useState<ReviewCard[]>(cards);
+  const [seenCards, setSeenCards] = useState(cards);
   const [takenOver, setTakenOver] = useState(false);
   const [said, setSaid] = useState<MarkedListInitial['said'] | null>(initial?.said ?? null);
   const [failed, setFailed] = useState<MarkedListInitial['failed'] | null>(initial?.failed ?? null);
@@ -81,6 +82,14 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
   function speak(text: string) {
     if (onSay) onSay(text);
     else setAnnounces((list) => [...list, text]);
+  }
+
+  if (cards !== seenCards) {
+    // A newer server list replaces local removals, including cards marked elsewhere.
+    setSeenCards(cards);
+    setRows(cards);
+    setTakenOver(false);
+    if (cards.length > 0) setCleared(false);
   }
 
   useEffect(() => {
