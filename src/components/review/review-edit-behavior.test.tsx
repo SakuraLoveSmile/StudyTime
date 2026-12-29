@@ -295,6 +295,40 @@ describe('P2-09 component behavior', () => {
     expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
   });
 
+  it('BLIND2-01 MarkedList hidden status replaces a row failure with the last result', async () => {
+    handleCard.mockReset();
+    handleCard.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true, outcome: 'done', due: 2 });
+    render(<MarkedList place="page" cards={[card, { ...card, id: 'card-2', q: 'Second' }]} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    const status = () => [...document.querySelectorAll('[role="status"]')].find((el) => !el.matches('p'))!;
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-pause"]')!);
+    await waitFor(() => expect(screen.getByTestId('fx-row-err')).toHaveTextContent(t('card.pause.failed')));
+    expect(status().textContent).toBe(t('card.pause.failed'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 550)); });
+    fireEvent.click(screen.getAllByTestId('fx-row')[0]!.querySelector('[data-testid="fx-row-pause"]')!);
+    await waitFor(() => expect(screen.getAllByTestId('fx-row')).toHaveLength(1));
+    expect(status().textContent).toBe(t('card.paused'));
+    expect(status().children).toHaveLength(1);
+  });
+
+  it('BLIND2-02 late quote validation never overwrites a restored original quote state', async () => {
+    const gate = Promise.withResolvers<boolean>();
+    const validate = vi.fn(() => gate.promise);
+    render(<DraftEditDialog start={{ q: 'Question', one: 'Answer', ptsText: '', deep: '', quote: 'original quote' }}
+      mode="edit" verified needsQuote onValidateQuote={validate}
+      onSave={vi.fn(async () => 'ok')} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const quote = screen.getByTestId('ed-quote');
+    expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+    fireEvent.change(quote, { target: { value: 'invalid quote' } });
+    fireEvent.blur(quote);
+    await waitFor(() => expect(validate).toHaveBeenCalledWith('invalid quote'));
+    fireEvent.change(quote, { target: { value: 'original quote' } });
+    expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+    await act(async () => gate.resolve(false));
+    expect(screen.getByTestId('ed-quote-state')).toHaveAttribute('data-state', 'ok');
+    expect(quote).toHaveValue('original quote');
+  });
+
   it('R1-02 a done to empty round transition replaces the part list instance', async () => {
     handleCard.mockResolvedValue({ ok: true, outcome: 'done', due: 1 });
     const doneSnapshot: ReviewSessionSnapshot = { phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [card], last: null };

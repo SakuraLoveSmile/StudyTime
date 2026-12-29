@@ -72,7 +72,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
   const [cleared, setCleared] = useState(() => cards.length === 0 && !!initial);
   const [dialog, setDialog] = useState<DialogState | null>(() => initialDialog(cards, initial));
   const [focusTarget, setFocusTarget] = useState<string | 'clear' | null>(null);
-  const [announces, setAnnounces] = useState<string[]>([]);
+  const [announcement, setAnnouncement] = useState<{ text: string; key: number } | null>(null);
   const due = useDue();
   const setDue = useSetDue();
   const displayed = takenOver ? rows : cards;
@@ -81,7 +81,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
 
   function speak(text: string) {
     if (onSay) onSay(text);
-    else setAnnounces((list) => [...list, text]);
+    else setAnnouncement((previous) => ({ text, key: (previous?.key ?? 0) + 1 }));
   }
 
   if (cards !== seenCards) {
@@ -203,7 +203,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
     data-testid="fx-said" data-state={said.state}>{saidText(said.state)}</p> : null;
 
   const hiddenStatus = !onSay ? <div className={styles.srOnly} role="status">
-    {announces.map((text, index) => <span key={index}>{text}</span>)}
+    {announcement && <span key={announcement.key}>{announcement.text}</span>}
   </div> : null;
 
   const handleCapture = (event: React.MouseEvent) => {

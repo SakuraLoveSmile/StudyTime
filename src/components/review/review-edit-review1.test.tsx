@@ -108,6 +108,24 @@ describe('P2-09 first review regression tests', () => {
     }
   });
 
+  it('BLIND2-01 hidden status holds only the last change after a failed mark retry succeeds', async () => {
+    const markAction = vi.fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce(active({
+        step: { sessionId: 's', revision: 1, cardId: card2.id }, card: card2, index: 2,
+        last: { kind: 'marked', id: 'm1', day: '2026-12-19', cardId: card.id },
+      }));
+    render(<ReviewPageClient initial={active()} markAction={markAction} readAction={vi.fn(async () => active())} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'mark-failed'));
+    expect(hiddenStatus().textContent).toBe(stepText({ state: 'mark-failed' }, false));
+    fireEvent.click(screen.getByTestId('fx-mark'));
+    await waitFor(() => expect(screen.getByTestId('fx-step')).toHaveAttribute('data-state', 'marked'));
+    expect(hiddenStatus().textContent).toBe(stepText({ state: 'marked' }, false));
+    expect(hiddenStatus().children).toHaveLength(1);
+  });
+
   it('R1-01 before the first handled row a refresh brings newly marked cards', () => {
     const view = render(<MarkedList place="page" cards={[card, card2]} />);
     expect(screen.getAllByTestId('fx-row')).toHaveLength(2);

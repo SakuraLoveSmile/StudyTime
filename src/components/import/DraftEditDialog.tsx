@@ -79,6 +79,7 @@ export function DraftEditDialog<T>({
   }
 
   function changeQuote(value: string) {
+    checkSeq.current += 1;
     setQuote(value);
     setState(quoteState(storedQuote, value, verified));
     change({ quote: value });

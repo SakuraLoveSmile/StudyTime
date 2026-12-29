@@ -116,7 +116,7 @@ export function ReviewPageClient({
   const [pendingMarkCard, setPendingMarkCard] = useState<string | null>(null);
   const [focusReq, setFocusReq] = useState<FocusKind | null>(null);
   const [roundToken, setRoundToken] = useState(0);
-  const [announcements, setAnnouncements] = useState<string[]>([]);
+  const [announcement, setAnnouncement] = useState<{ text: string; key: number } | null>(null);
   const [intervals, setIntervals] = useState<ReviewView['intervals']>();
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const pending = useRef(false);
@@ -137,7 +137,7 @@ export function ReviewPageClient({
 
   const say = useCallback((text: string) => {
     if (!text) return;
-    setAnnouncements((list) => [...list, text]);
+    setAnnouncement((previous) => ({ text, key: (previous?.key ?? 0) + 1 }));
   }, []);
 
   const clearUnsubmittedAnswer = useCallback(() => {
@@ -554,7 +554,7 @@ export function ReviewPageClient({
       changedAt={changedAt} columnRef={columnRef} listKey={`${roundToken}`}
       onFollowupStateChange={updateFollowup} />
     {!bootstrapFailed && current.phase !== 'boot' && <div className={styles.srOnly} role="status">
-      {announcements.map((text, index) => <span key={index}>{text}</span>)}
+      {announcement && <span key={announcement.key}>{announcement.text}</span>}
     </div>}
     {bootstrapFailed && <p role="status">{t('card.resume.failed')}</p>}
   </>;
