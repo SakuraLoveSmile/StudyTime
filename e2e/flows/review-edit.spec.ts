@@ -1633,3 +1633,38 @@ test('B-FX-29 editing still saves a card returned elsewhere as saved and a delet
   await expect(row(second.id)).toHaveCount(0);
   expect(withE2EDb((db) => db.$client.prepare('select one, deleted_at from cards where id = ?').get(second.id))).toMatchObject({ one: second.one, deleted_at: expect.any(String) });
 });
+
+
+test('D-1 a gone row leaving the list triggers the due refresh so back history shows none', async ({ page }) => {
+  const card = withE2EDb((db) => {
+    const first = getReviewQueue(new Date(), db).queue[0]!;
+    setCardMarked(first.id, new Date().toISOString(), db);
+    return first;
+  });
+  await page.goto('/review/marked');
+  await expect(page.getByTestId('fx-list')).toHaveAttribute('data-count', '1');
+  await settle(page);
+  await page.getByTestId('fx-row-edit').click();
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await settle(page);
+  withE2EDb((db) => softDeleteCard(card.sourceId, card.id, db));
+  await page.getByTestId('ed-save').click();
+  await expect(page.getByTestId('ed-save-state')).toHaveText('保存失败：这张卡已经删掉了');
+  await expect(page.getByTestId('ed-dialog')).toBeVisible();
+  await settle(page);
+  const refreshed = page.waitForResponse((response) =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname === '/review/marked' &&
+    response.request().headers()['rsc'] === '1', { timeout: 4000 });
+  await page.getByTestId('ed-cancel').click();
+  await expect(page.getByTestId('ed-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('fx-clear')).toHaveAttribute('data-state', 'handled');
+  await refreshed;
+  await page.getByTestId('sh-nav-item').filter({ hasText: '今日' }).click();
+  await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(page).toHaveURL('/review/marked');
+  await expect(page.getByTestId('fx-clear')).toHaveAttribute('data-state', 'none');
+  await expect(page.getByTestId('fx-clear-title')).toHaveText('没有等你处理的卡');
+  await expect(page.getByTestId('fx-row')).toHaveCount(0);
+});

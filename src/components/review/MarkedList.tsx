@@ -137,7 +137,7 @@ export function MarkedList({ place, cards, initial, onMoved, onSay, onHandled }:
     } else {
       setSaid({ state, before: next[index]?.id ?? null });
     }
-    if (nextDue !== null) setDue(nextDue);
+    setDue(nextDue ?? due);
     onHandled?.(cardId, nextDue);
     speak(saidText(state));
     noteChange();
