@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { acquireSeedLock, releaseSeedLock, seedE2E, withE2EDb } from './seed';
 import { getReviewQueue } from '../../src/lib/view/live';
 import { saveOwnCard, setCardMarked, setCardPaused, softDeleteCard } from '../../src/lib/db/repo';
+import { RELEARN_MINUTES } from '../../src/lib/srs/scheduler';
+import { localDayKey } from '../../src/lib/srs/stats';
 
 test.setTimeout(180_000);
 test.beforeEach(async () => {
@@ -13,6 +15,18 @@ test.afterEach(() => releaseSeedLock());
 const firstQueueCard = () => withE2EDb((db) => getReviewQueue(new Date(), db).queue[0]!);
 const settle = (page: Page) => page.waitForTimeout(600);
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
+// R2-02: 忘了 puts the card back in RELEARN_MINUTES (SPEC §5.16), and the done card's
+// 接着复习 counts the cards still due today (SPEC §5.2). In the last minutes of a local day
+// those requeued cards land tomorrow, so the button is correctly absent then. Tests that walk
+// the 接着复习 flow ask this instead of assuming it is always there; the extra minute keeps a
+// run that starts just before the boundary from crossing it mid-flow.
+const requeueStaysToday = (): boolean => {
+  const now = new Date();
+  return localDayKey(now) === localDayKey(new Date(now.getTime() + (RELEARN_MINUTES + 1) * 60_000));
+};
+const expectNoMoreToday = async (page: Page) => {
+  await expect(page.getByTestId('fx-more')).toHaveCount(0);
+};
 
 async function openReview(page: Page) {
   await page.goto('/review');
@@ -280,6 +294,7 @@ test('B-FX-27 B-FX-28 edits a waiting card and keeps a failed/cancelled edit as 
 });
 
 test('B-FX-33 B-FX-38 B-FX-52 B-FX-53 B-FX-39 B-FX-40 shows 接着复习, keeps done numbers and handles failures', async ({ page }) => {
+  const more = requeueStaysToday();
   // narrow to one due review card and one more card from the same state
   const card = withE2EDb((db) => {
     const queue = getReviewQueue(new Date(), db).queue;
@@ -295,9 +310,14 @@ test('B-FX-33 B-FX-38 B-FX-52 B-FX-53 B-FX-39 B-FX-40 shows 接着复习, keeps 
   await page.getByTestId('rv-reveal').click();
   await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
   await expect(page.getByTestId('rv-done')).toBeVisible();
+  await expect(page.getByTestId('rv-done-num').first()).toHaveText('1');
+  if (!more) {
+    // the last minutes of a local day: both requeued cards are due tomorrow, so there is nothing left to 接着复习 today
+    await expectNoMoreToday(page);
+    return;
+  }
   await expect(page.getByTestId('fx-more')).toHaveText('接着复习 1 张');
   await expect(page.getByTestId('sh-nav-badge')).toHaveText('1');
-  await expect(page.getByTestId('rv-done-num').first()).toHaveText('1');
 
   // 接着复习 failure keeps the page and shows the error
   let fail = true;
@@ -668,16 +688,21 @@ test('B-FX-22 half-second clock guard covers list, dialog, links and review cont
   await page.getByTestId('rv-reveal').click();
   await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
   await expect(page.getByTestId('rv-done')).toBeVisible();
-  await expect(page.getByTestId('fx-more')).toBeVisible();
-  await setNow(2100);
-  await clickDetail('[data-testid="rv-done-home"]', 1);
-  await clickDetail('[data-testid="fx-more"]', 1);
-  await page.waitForTimeout(120);
-  await expect(page).toHaveURL('/review');
-  await expect(page.getByTestId('rv-done')).toBeVisible();
-  await setNow(3000);
-  await page.getByTestId('fx-more').click();
-  await expect(page.getByTestId('rv-q')).toBeVisible();
+  if (requeueStaysToday()) {
+    await expect(page.getByTestId('fx-more')).toBeVisible();
+    await setNow(2100);
+    await clickDetail('[data-testid="rv-done-home"]', 1);
+    await clickDetail('[data-testid="fx-more"]', 1);
+    await page.waitForTimeout(120);
+    await expect(page).toHaveURL('/review');
+    await expect(page.getByTestId('rv-done')).toBeVisible();
+    await setNow(3000);
+    await page.getByTestId('fx-more').click();
+    await expect(page.getByTestId('rv-q')).toBeVisible();
+  } else {
+    // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
+    await expectNoMoreToday(page);
+  }
 
   // empty card home hold
   withE2EDb((db) => {
@@ -1171,10 +1196,15 @@ test('B-FX-69 undo, 接着复习 and list row buttons send immediately while a f
     await page.getByTestId('rv-reveal').click();
     await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
     await expect(page.getByTestId('rv-done-title')).toBeVisible();
-    await expect(page.getByTestId('fx-more')).toBeVisible();
-    await settle(page);
-    await page.getByTestId('fx-more').click();
-    await expect(page.getByTestId('rv-q')).toBeVisible();
+    if (requeueStaysToday()) {
+      await expect(page.getByTestId('fx-more')).toBeVisible();
+      await settle(page);
+      await page.getByTestId('fx-more').click();
+      await expect(page.getByTestId('rv-q')).toBeVisible();
+    } else {
+      // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
+      await expectNoMoreToday(page);
+    }
     expect(heldB).toBe(true);
 
     // list row button on /review/marked
