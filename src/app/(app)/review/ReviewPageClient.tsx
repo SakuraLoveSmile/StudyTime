@@ -164,7 +164,9 @@ export function ReviewPageClient({
     const newRound = next.phase === 'active' && (
       before.phase === 'active'
         ? before.step.sessionId !== next.step.sessionId
-        : before.phase !== 'boot' || before.card.id !== next.card.id
+        : before.phase === 'boot'
+          ? before.card.id !== next.card.id
+          : roundSessionRef.current !== next.step.sessionId
     );
     if (newRound) clearRoundTexts();
     const unchanged = keepSameStepDraft && sameStep(before, next);

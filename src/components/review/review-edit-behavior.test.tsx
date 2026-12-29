@@ -322,6 +322,46 @@ describe('P2-09 component behavior', () => {
     expect(screen.getByTestId('rv-input')).toHaveValue('');
   });
 
+  it('R1-06 undo from a finished round back into the same round keeps the other card’s typed text', async () => {
+    const card2: ReviewCard = { ...card, id: 'card-2', q: 'Second' };
+    const started = activeSnapshot();
+    const second = activeSnapshot({
+      step: { sessionId: 's', revision: 1, cardId: card2.id }, card: card2, index: 2, total: 2,
+      last: { kind: 'rated', id: 'r1', day: '2026-12-19', cardId: card.id, rating: 4 },
+    });
+    const backToFirst = activeSnapshot({
+      step: { sessionId: 's', revision: 3, cardId: card.id }, card, index: 1, total: 2, last: null,
+    });
+    const done: ReviewSessionSnapshot = {
+      phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [],
+      last: { kind: 'rated', id: 'r2', day: '2026-12-19', cardId: card.id, rating: 4 },
+    };
+    const rateAction = vi.fn()
+      .mockResolvedValueOnce(second)
+      .mockResolvedValueOnce(done)
+      .mockResolvedValueOnce(second);
+    const undoAction = vi.fn(async () => ({ outcome: 'undone' as const, snapshot: backToFirst }));
+    render(<ReviewPageClient initial={started} rateAction={rateAction} undoAction={undoAction} readAction={vi.fn(async () => started)} />);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toBeVisible());
+    fireEvent.click(screen.getByTestId('rv-reveal'));
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toHaveTextContent('Second'));
+    fireEvent.change(screen.getByTestId('rv-input'), { target: { value: 'draft of B' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toHaveTextContent('Question'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    await waitFor(() => expect(screen.getByTestId('rv-done')).toBeVisible());
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    fireEvent.click(screen.getByTestId('fx-undo'));
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toHaveTextContent('Question'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    fireEvent.click(document.querySelector('[data-testid="rv-rate"][data-rating="4"]')!);
+    await waitFor(() => expect(screen.getByTestId('rv-q')).toHaveTextContent('Second'));
+    expect(screen.getByTestId('rv-input')).toHaveValue('draft of B');
+  });
+
   it('B-FX-16 undo from the finished page brings the typed text back with the card', async () => {
     const done: ReviewSessionSnapshot = {
       phase: 'done', done: { count: 1, good: 1, tomorrow: 0 }, due: 1, marked: [],

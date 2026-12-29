@@ -49,6 +49,21 @@ describe('P2-09 extra behavior assertions', () => {
     expect(next[0]!.id).not.toBe(first.id);
   });
 
+  it('R1-05 a refused older undo target keeps the finished round snapshot and its valid undo entry', () => {
+    narrow(2);
+    const initial = active(openReviewSession(a, now, db));
+    const rated = active(rateReviewStep(a, initial.step, 3, now, db));
+    const done = rateReviewStep(a, rated.step, 3, now, db);
+    expect(done.phase).toBe('done');
+    expect(done.last).toMatchObject({ kind: 'rated' });
+    const older = { id: rated.last!.id, day: rated.last!.day };
+    expect(older.id).not.toBe(done.last!.id);
+    const refused = undoReviewStep(a, older, now, db);
+    expect(refused.outcome).toBe('refused');
+    expect(refused.snapshot).toMatchObject({ phase: 'done', done: { count: 2, good: 2 } });
+    expect(refused.snapshot.last).toMatchObject({ kind: 'rated', cardId: done.last!.cardId });
+  });
+
   it('B-FX-10 undo below a done round brings the last card back and counts it once', () => {
     const [x] = narrow(1);
     const initial = active(openReviewSession(a, now, db));

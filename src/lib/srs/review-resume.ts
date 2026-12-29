@@ -162,6 +162,14 @@ function resumeOrStart(db: Db, browserDigest: string, now: Date): ReviewSessionS
   return startDueRound(db, browserDigest, now);
 }
 
+/** A refused undo shows the round the server has now (SPEC §5.4.4): the card, the completion
+ * card with its statistics and a still valid undo entry, never a fresh round. */
+function currentRound(db: Db, browserDigest: string, now: Date): ReviewSessionSnapshot {
+  const session = load(db, browserDigest);
+  if (session?.day === localDayKey(now)) return resume(db, session, now, true);
+  return resumeOrStart(db, browserDigest, now);
+}
+
 function reconcileStaleStep(db: Db, session: Session, now: Date): ReviewSessionSnapshot {
   if (session.cursor === session.queue.length) return resume(db, session, now, true);
   const current = resume(db, session, now, false);
@@ -267,21 +275,21 @@ export function undoReviewStep(
   return db.$client.transaction((): ReviewUndoResult => {
     const today = localDayKey(now);
     if (target.day < today) {
-      return { outcome: 'refused-day', snapshot: resumeOrStart(db, browserDigest, now) };
+      return { outcome: 'refused-day', snapshot: currentRound(db, browserDigest, now) };
     }
     if (target.day > today) {
-      return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+      return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
     }
     const session = load(db, browserDigest);
     if (!session || session.day !== today) {
-      return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+      return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
     }
     const stored = session.lastStep;
     if (!stored || stored.id !== target.id) {
-      return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+      return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
     }
     if (stored.kind === 'undone' && stored.id === target.id) {
-      return { outcome: 'undone', snapshot: resumeOrStart(db, browserDigest, now) };
+      return { outcome: 'undone', snapshot: currentRound(db, browserDigest, now) };
     }
     if (stored.kind === 'rated') {
       const card = getCard(stored.cardId, db);
@@ -293,7 +301,7 @@ export function undoReviewStep(
         .get();
       if (!isReviewable(card) || !newest || newest.id !== stored.id) {
         save(db, { ...session, lastStep: null });
-        return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+        return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
       }
       restoreRating(db, stored);
       const c = session.cursor;
@@ -320,7 +328,7 @@ export function undoReviewStep(
       if (!card || card.status !== 'adopted' || card.deletedAt !== null ||
           card.pausedAt !== null || card.markedAt !== stored.markedAt) {
         save(db, { ...session, lastStep: null });
-        return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+        return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
       }
       setCardMarked(stored.cardId, null, db);
       const c = session.cursor;
@@ -337,7 +345,7 @@ export function undoReviewStep(
       save(db, restored);
       return { outcome: 'undone', snapshot: resume(db, restored, now, true) };
     }
-    return { outcome: 'refused', snapshot: resumeOrStart(db, browserDigest, now) };
+    return { outcome: 'refused', snapshot: currentRound(db, browserDigest, now) };
   }).immediate();
 }
 
