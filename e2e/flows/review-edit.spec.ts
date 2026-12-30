@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { acquireSeedLock, releaseSeedLock, seedE2E, withE2EDb } from './seed';
 import { getReviewQueue } from '../../src/lib/view/live';
 import { saveOwnCard, setCardMarked, setCardPaused, softDeleteCard } from '../../src/lib/db/repo';
-import { RELEARN_MINUTES } from '../../src/lib/srs/scheduler';
 import { localDayKey } from '../../src/lib/srs/stats';
 
 test.setTimeout(180_000);
@@ -15,15 +14,15 @@ test.afterEach(() => releaseSeedLock());
 const firstQueueCard = () => withE2EDb((db) => getReviewQueue(new Date(), db).queue[0]!);
 const settle = (page: Page) => page.waitForTimeout(600);
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
-// R2-02: 忘了 puts the card back in RELEARN_MINUTES (SPEC §5.16), and the done card's
-// 接着复习 counts the cards still due today (SPEC §5.2). In the last minutes of a local day
-// those requeued cards land tomorrow, so the button is correctly absent then. Tests that walk
-// the 接着复习 flow ask this instead of assuming it is always there; the extra minute keeps a
-// run that starts just before the boundary from crossing it mid-flow.
-const requeueStaysToday = (): boolean => {
-  const now = new Date();
-  return localDayKey(now) === localDayKey(new Date(now.getTime() + (RELEARN_MINUTES + 1) * 60_000));
-};
+// R1-01: 忘了 puts the card back in RELEARN_MINUTES (SPEC §5.16), and a finished round's
+// 接着复习 counts the cards still due today (SPEC §5.2, §5.9). In the last minutes of a local
+// day those requeued cards land tomorrow, so the button is correctly absent then. That
+// number is read back from the database with the very function the server counted it with
+// (SPEC §5.7) instead of predicted from the clock: a prediction flips a minute early at the
+// boundary, and a round that itself crosses local midnight has no number to predict at all.
+const dueToday = (): number => withE2EDb((db) => getReviewQueue(new Date(), db).due);
+/** N of §5.9 as the server answered it, or null when the round ran across local midnight. */
+const leftOfRound = (day: string): number | null => (localDayKey(new Date()) === day ? dueToday() : null);
 const expectNoMoreToday = async (page: Page) => {
   await expect(page.getByTestId('fx-more')).toHaveCount(0);
 };
@@ -294,30 +293,39 @@ test('B-FX-27 B-FX-28 edits a waiting card and keeps a failed/cancelled edit as 
 });
 
 test('B-FX-33 B-FX-38 B-FX-52 B-FX-53 B-FX-39 B-FX-40 shows 接着复习, keeps done numbers and handles failures', async ({ page }) => {
-  const more = requeueStaysToday();
-  // narrow to one due review card and one more card from the same state
-  const card = withE2EDb((db) => {
+  const day = localDayKey(new Date());
+  // narrow to one due review card, and keep one more card of the same state out of the round
+  const { card, spare } = withE2EDb((db) => {
     const queue = getReviewQueue(new Date(), db).queue;
     const keep = queue[0]!;
     db.$client.prepare('update cards set paused_at = ? where id <> ?').run(new Date().toISOString(), keep.id);
-    return keep;
+    const row = db.$client.prepare("select id from cards where id <> ? and status = 'adopted' and deleted_at is null and state in (1, 2, 3) and due <= ? order by due, id limit 1")
+      .get(keep.id, new Date().toISOString()) as { id: string };
+    return { card: keep, spare: row.id };
   });
   await page.goto('/review');
   await expect(page.getByTestId('rv-q')).toHaveText(card.q);
   await revealAndRate(page, '1');
   await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 2 / 2 张');
+  // R1-01: a card that is due today and not part of this round puts one card into 接着复习
+  // whatever the last minutes of the day do to the requeued one (SPEC §5.9), so the whole
+  // flow below is walked at every hour instead of only outside those minutes.
+  withE2EDb((db) => db.$client.prepare('update cards set paused_at = null where id = ?').run(spare));
   await settle(page);
   await page.getByTestId('rv-reveal').click();
   await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
   await expect(page.getByTestId('rv-done')).toBeVisible();
   await expect(page.getByTestId('rv-done-num').first()).toHaveText('1');
-  if (!more) {
-    // the last minutes of a local day: both requeued cards are due tomorrow, so there is nothing left to 接着复习 today
-    await expectNoMoreToday(page);
-    return;
+  await expect(page.getByTestId('fx-more')).toBeVisible();
+  const left = leftOfRound(day);
+  if (left !== null) {
+    // §5.9: the spare, plus the requeued card exactly while its ten minutes stay inside today
+    const requeuedToday = localDayKey(new Date(withE2EDb((db) =>
+      (db.$client.prepare('select due from cards where id = ?').get(card.id) as { due: string }).due))) === day;
+    expect(left).toBe(1 + Number(requeuedToday));
+    await expect(page.getByTestId('fx-more')).toHaveText(`接着复习 ${left} 张`);
+    await expect(page.getByTestId('sh-nav-badge')).toHaveText(String(left));
   }
-  await expect(page.getByTestId('fx-more')).toHaveText('接着复习 1 张');
-  await expect(page.getByTestId('sh-nav-badge')).toHaveText('1');
 
   // 接着复习 failure keeps the page and shows the error
   let fail = true;
@@ -337,7 +345,12 @@ test('B-FX-33 B-FX-38 B-FX-52 B-FX-53 B-FX-39 B-FX-40 shows 接着复习, keeps 
   await page.waitForTimeout(600);
   await page.getByTestId('fx-more').click();
   await expect(page.getByTestId('fx-more-err')).toHaveCount(0);
-  await expect(page.getByTestId('rv-prog-text')).toHaveText('今日一练 · 第 1 / 1 张');
+  // the round fx-more opened is the one the server wrote for what is due then, 1 card of it asked
+  const opened = withE2EDb((db) => {
+    const row = db.$client.prepare('select queue from review_sessions order by rowid desc limit 1').get() as { queue: string };
+    return (JSON.parse(row.queue) as string[]).length;
+  });
+  await expect(page.getByTestId('rv-prog-text')).toHaveText(`今日一练 · 第 1 / ${opened} 张`);
 });
 
 test('B-FX-34 B-FX-36 returns a waiting card to the end of an unfinished round and keeps a finished round finished', async ({ page, browser }) => {
@@ -673,6 +686,7 @@ test('B-FX-22 half-second clock guard covers list, dialog, links and review cont
   expect(followupRequests).toBe(1);
 
   // done card home and 接着复习 hold
+  const doneDay = localDayKey(new Date());
   withE2EDb((db) => {
     seedE2E();
     const first = getReviewQueue(new Date(), db).queue[0]!;
@@ -688,7 +702,11 @@ test('B-FX-22 half-second clock guard covers list, dialog, links and review cont
   await page.getByTestId('rv-reveal').click();
   await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
   await expect(page.getByTestId('rv-done')).toBeVisible();
-  if (requeueStaysToday()) {
+  const doneLeft = leftOfRound(doneDay);
+  if (doneLeft === 0) {
+    // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
+    await expectNoMoreToday(page);
+  } else if (doneLeft) {
     await expect(page.getByTestId('fx-more')).toBeVisible();
     await setNow(2100);
     await clickDetail('[data-testid="rv-done-home"]', 1);
@@ -699,9 +717,6 @@ test('B-FX-22 half-second clock guard covers list, dialog, links and review cont
     await setNow(3000);
     await page.getByTestId('fx-more').click();
     await expect(page.getByTestId('rv-q')).toBeVisible();
-  } else {
-    // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
-    await expectNoMoreToday(page);
   }
 
   // empty card home hold
@@ -1184,6 +1199,7 @@ test('B-FX-69 undo, 接着复习 and list row buttons send immediately while a f
     await expect.poll(() => heldB).toBe(true);
 
     // fx-more on this page
+    const day = localDayKey(new Date());
     const card = firstQueueCard();
     withE2EDb((db) => {
       db.$client.prepare('update cards set paused_at = ? where id <> ?').run(new Date().toISOString(), card.id);
@@ -1196,14 +1212,15 @@ test('B-FX-69 undo, 接着复习 and list row buttons send immediately while a f
     await page.getByTestId('rv-reveal').click();
     await page.locator('[data-testid="rv-rate"][data-rating="1"]').click();
     await expect(page.getByTestId('rv-done-title')).toBeVisible();
-    if (requeueStaysToday()) {
+    const left = leftOfRound(day);
+    if (left === 0) {
+      // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
+      await expectNoMoreToday(page);
+    } else if (left) {
       await expect(page.getByTestId('fx-more')).toBeVisible();
       await settle(page);
       await page.getByTestId('fx-more').click();
       await expect(page.getByTestId('rv-q')).toBeVisible();
-    } else {
-      // the last minutes of a local day: the two requeued cards are due tomorrow, so 接着复习 is absent
-      await expectNoMoreToday(page);
     }
     expect(heldB).toBe(true);
 

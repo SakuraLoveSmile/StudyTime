@@ -62,14 +62,14 @@ describe('LessonCard local optimistic state reset', () => {
     expect(screen.getByTestId('fx-card-marked')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mg-card-pause'));
     await waitFor(() => expect(pauseCard).toHaveBeenCalledWith(waiting.id, true));
-    expect(screen.getByTestId('mg-card-paused')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('mg-card-paused')).toBeInTheDocument());
     expect(screen.queryByTestId('fx-card-marked')).toBeNull();
     fireEvent.click(screen.getByTestId('mg-card-manage'));
     await waitFor(() => expect(screen.getByTestId('mg-card-resume')).toBeInTheDocument());
     expect(screen.queryByTestId('fx-menu-back')).toBeNull();
     fireEvent.click(screen.getByTestId('mg-card-resume'));
     await waitFor(() => expect(pauseCard).toHaveBeenCalledWith(waiting.id, false));
-    expect(screen.queryByTestId('mg-card-paused')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('mg-card-paused')).toBeNull());
     expect(screen.queryByTestId('fx-card-marked')).toBeNull();
     fireEvent.click(screen.getByTestId('mg-card-manage'));
     await waitFor(() => expect(screen.getByTestId('fx-menu-edit')).toBeInTheDocument());
