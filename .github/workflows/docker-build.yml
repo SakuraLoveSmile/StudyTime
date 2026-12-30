@@ -81,11 +81,13 @@ jobs:
 
   publish-ghcr:
     needs: build-and-smoke
-    # Explicit one-time owner-approved publication; ordinary pushes remain build-only.
+    # Explicit owner-approved publication; ordinary pushes remain build-only.
+    # Each marker is a one-time authorisation for that release only.
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/ci/docker-build' &&
-      contains(github.event.head_commit.message, '[publish-ghcr-20261219]')
+      (contains(github.event.head_commit.message, '[publish-ghcr-20261219]') ||
+       contains(github.event.head_commit.message, '[publish-ghcr-20261230]'))
     permissions:
       contents: read
       packages: write

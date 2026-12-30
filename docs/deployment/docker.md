@@ -94,7 +94,7 @@ ssh -N -L 3000:127.0.0.1:3000 用户@服务器
 
 ## 6. GitHub 云端验证与 GHCR 发布
 
-普通 `ci/docker-build` 推送和手动运行只构建及测试。发布需要该分支 push 的尖端提交说明显式带 `[publish-ghcr-20261219]`；这是本次用户授权的发布标记，不要在后续普通提交复用。手动 dispatch 不发布。没有 pull_request_target。默认测试 job 只有 contents:read；独立发布 job 在前者通过后才运行，只有 contents:read/packages:write，GITHUB_TOKEN 仅注入 registry 登录步骤，运行结束移除临时 Docker 登录配置。未使用个人 PAT 或生产密钥。
+普通 `ci/docker-build` 推送和手动运行只构建及测试。发布需要该分支 push 的尖端提交说明显式带发布标记。`[publish-ghcr-20261219]` 是 2026-12-19 的一次性授权（首次 GHCR 发布）；`[publish-ghcr-20261230]` 是 2026-12-30 用户授权的一次性发布标记（P2-09 复习时改卡，验收基线 gen 75 / `147968a`）。每个标记只对当次发布有效，不要在后续普通提交复用；新的发布需要用户另行授权并新增标记。手动 dispatch 不发布。没有 pull_request_target。默认测试 job 只有 contents:read；独立发布 job 在前者通过后才运行，只有 contents:read/packages:write，GITHUB_TOKEN 仅注入 registry 登录步骤，运行结束移除临时 Docker 登录配置。未使用个人 PAT 或生产密钥。
 
 发布 job 再次构建和复验全部冒烟，推送其刚刚验证的镜像到 `ghcr.io/sakuralovesmile/studytime:sha-<完整提交SHA>`。若源码标签已经存在，拒绝覆盖。没有 latest 或自动晋级主线；正常更新由用户决定。发布后会检查 registry manifest，移除本地镜像标签，再按 registry digest 实际拉取，并核对源码标签。Actions summary 给出精确 digest 和 pull 命令。已验证的平台仅 linux/amd64，不承诺 ARM64。
 
@@ -119,3 +119,18 @@ docker compose -f compose.ghcr.yaml ps
 不要直接执行含「实际已发布摘要」占位符的命令。运行定义、回环访问、SSH 同端口隧道、数据命名卷、非 root/只读根目录以及上面的备份/恢复限制全部不变。仍不开放公网端口、不绕过导出安全检查，也不替代 G6。服务停止使用同一个 `-f compose.ghcr.yaml`，不要加 `-v`。
 
 官方参考：[Docker host networking](https://docs.docker.com/engine/network/drivers/host/)、[Playwright Docker](https://playwright.dev/docs/docker)、[Docker volumes](https://docs.docker.com/engine/storage/volumes/)、[GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。
+
+## 发布记录
+
+### 2026-12-30 · P2-09 复习时改卡
+
+- 验收基线：gen 75 / `147968a`（设计第 10 版 `86288ae2`，Owner 2026-12-30 签字）。
+- 发布提交：`fa4d249a0f45dea4a17f691afb88b46d9a60d644`（`ci/docker-build` 快照，代码树 = `147968a`，只多 workflow 与本文档的发布标记改动）。
+- 行为：上线 P2-09 复习时改卡（标记/撤回、待处理列表、写自写卡、编辑对话框）；首次启动自动执行迁移 0008，追加 `cards.marked_at`、`review_sessions.last_step` 与 `cards.kind = 'own'`。
+- 授权标注：Owner 2026-12-30 批准新增一次性发布标记 `[publish-ghcr-20261230]`，不复用 2026-12-19 的标记。
+- Actions：<https://github.com/SakuraLoveSmile/StudyTime/actions/runs/52691030745>（`build-and-smoke` + `publish-ghcr` 均成功）。
+- 镜像：`ghcr.io/sakuralovesmile/studytime@sha256:998e4587820c28e93c8d9b13b05f939638db560313bd7e89b18c7d5fb821796f`（`org.opencontainers.image.revision` = `fa4d249`）。
+- 生产实际运行：`blog-prod` 的 `studytime-private-shixi-1` 运行同一个 digest（healthy），仍挂外部卷 `studytime-private_shixi-data-r7e33d54`、端口 7300。
+- 回退用旧 digest：`ghcr.io/sakuralovesmile/studytime@sha256:14ec1b0ec31fed279ecd833750e0debdec53a65d68316b9fa139ea2e2301f02f`（revision `7e33d54`，仍在服务器本地）。
+- 升级前备份：数据卷全量 `/home/ubuntu/shixi-backups/shixi-data-20261230-before-p2-09.tar.gz`；原 compose 存为 `compose.yaml.bak-20261230`。回退时先停容器、恢复旧镜像行，再 `docker compose -p studytime-private up -d --no-build`；数据库已迁移到 0008，回退镜像读不了新列，需要时用上面的卷备份恢复。
+- 上线冒烟：`/`、`/settings`、`/library`、`/import`、`/review`（真实数据，今日 24 张）、`/review/marked` 均 200；`POST /api/exports/backup` 200 且 zip 可读（`shixi.sqlite` + `shixi.json`）；只读查库确认迁移 0008 已应用、88 张卡未丢；容器日志无错误。
