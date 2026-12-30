@@ -94,7 +94,7 @@ ssh -N -L 3000:127.0.0.1:3000 用户@服务器
 
 ## 6. GitHub 云端验证与 GHCR 发布
 
-普通 `ci/docker-build` 推送和手动运行只构建及测试。发布需要该分支 push 的尖端提交说明显式带 `[publish-ghcr-20261219]`；这是本次用户授权的发布标记，不要在后续普通提交复用。手动 dispatch 不发布。没有 pull_request_target。默认测试 job 只有 contents:read；独立发布 job 在前者通过后才运行，只有 contents:read/packages:write，GITHUB_TOKEN 仅注入 registry 登录步骤，运行结束移除临时 Docker 登录配置。未使用个人 PAT 或生产密钥。
+普通 `ci/docker-build` 推送和手动运行只构建及测试。发布需要该分支 push 的尖端提交说明显式带发布标记。`[publish-ghcr-20261219]` 是 2026-12-19 的一次性授权（首次 GHCR 发布）；`[publish-ghcr-20261230]` 是 2026-12-30 用户授权的一次性发布标记（P2-09 复习时改卡，验收基线 gen 75 / `147968a`）。每个标记只对当次发布有效，不要在后续普通提交复用；新的发布需要用户另行授权并新增标记。手动 dispatch 不发布。没有 pull_request_target。默认测试 job 只有 contents:read；独立发布 job 在前者通过后才运行，只有 contents:read/packages:write，GITHUB_TOKEN 仅注入 registry 登录步骤，运行结束移除临时 Docker 登录配置。未使用个人 PAT 或生产密钥。
 
 发布 job 再次构建和复验全部冒烟，推送其刚刚验证的镜像到 `ghcr.io/sakuralovesmile/studytime:sha-<完整提交SHA>`。若源码标签已经存在，拒绝覆盖。没有 latest 或自动晋级主线；正常更新由用户决定。发布后会检查 registry manifest，移除本地镜像标签，再按 registry digest 实际拉取，并核对源码标签。Actions summary 给出精确 digest 和 pull 命令。已验证的平台仅 linux/amd64，不承诺 ARM64。
 
